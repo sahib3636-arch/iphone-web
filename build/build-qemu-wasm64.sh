@@ -8,7 +8,7 @@
 #   - ktock/qemu-wasm TCG backend patch series
 #   - siemens-mobile-hacks/pmb887x-emu-web build approach (wasm64 TCG JIT)
 
-set -euxo pipefail
+set -eux
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 WORK_DIR="${WORK_DIR:-/tmp/qemu-wasm64-build}"
