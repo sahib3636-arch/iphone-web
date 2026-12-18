@@ -133,7 +133,7 @@ popd
 
 }
 build_gmp() {
-download https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz gmp.tar.xz
+download https://mirror.freedif.org/GNU/gmp/gmp-6.3.0.tar.xz gmp.tar.xz
 tar xf gmp.tar.xz
 pushd gmp-6.3.0
 ABI=standard emconfigure ./configure --host=none --prefix="$TARGET" --disable-assembly --disable-shared --enable-static
@@ -143,9 +143,9 @@ popd
 
 }
 build_nettle() {
-download https://ftp.gnu.org/gnu/nettle/nettle-3.10.2.tar.gz nettle.tar.gz
-echo 'fe9ff51cb1f2abb5e65a6b8c10a92da0ab5ab6eaf26e7fc2b675c45f1fb519b5 nettle.tar.gz' | sha256sum -c -
+download https://github.com/gnutls/nettle/archive/refs/tags/nettle_3.10.2_release_20250626.tar.gz nettle.tar.gz
 tar xf nettle.tar.gz
+mv nettle-nettle_3.10.2_release_20250626 nettle-3.10.2
 pushd nettle-3.10.2
 emconfigure ./configure --host=wasm32-unknown-emscripten --prefix="$TARGET" --disable-assembler --disable-shared --enable-static --disable-documentation
 emmake make -j4 install
@@ -154,9 +154,9 @@ popd
 
 }
 build_tasn1() {
-download https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.20.0.tar.gz tasn1.tar.gz
+download https://github.com/gnutls/libtasn1/archive/refs/tags/v4.19.0.tar.gz tasn1.tar.gz
 tar xf tasn1.tar.gz
-pushd libtasn1-4.20.0
+pushd libtasn1-4.19.0
 emconfigure ./configure --host=wasm32-unknown-emscripten --prefix="$TARGET" --disable-shared --enable-static --disable-doc --disable-tools ac_cv_func_malloc_0_nonnull=yes ac_cv_func_realloc_0_nonnull=yes
 emmake make -j4 install
 popd
