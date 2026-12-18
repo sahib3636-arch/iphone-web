@@ -108,8 +108,8 @@ sed -i 's/#define GLIB_SIZEOF_SIZE_T -1/#define GLIB_SIZEOF_SIZE_T 8/' glib-buil
 sed -i 's/GUINT-8_TO_LE/GUINT8_TO_LE/g' glib-build/glib/glibconfig.h
 # Patch: define GUINT8_TO_LE as no-op (wasm is little-endian); meson didn't generate it
 sed -i '/#define GSIZE_TO_LE/i #define GUINT8_TO_LE(v) (v)' glib-build/glib/glibconfig.h
-# Patch: define HAVE_PTHREAD_COND_TIMEDWAIT_RELATIVE_NP so GCond #error doesn't trigger
-echo '#define HAVE_PTHREAD_COND_TIMEDWAIT_RELATIVE_NP 1' >> glib-build/config.h
+# Patch: define HAVE_PTHREAD_CONDATTR_SETCLOCK so GCond uses setclock path (available on Emscripten)
+echo '#define HAVE_PTHREAD_CONDATTR_SETCLOCK 1' >> glib-build/config.h
 meson install -C glib-build
 
 
