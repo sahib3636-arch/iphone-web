@@ -76,7 +76,9 @@ oldsz=\"  error('Could not determine size of size_t.')\"
 newsz=\"  glibconfig_conf.set('glib_size_type_define', 'long')\n  glibconfig_conf.set_quoted('gsize_modifier', 'l')\n  glibconfig_conf.set_quoted('gssize_modifier', 'l')\n  glibconfig_conf.set_quoted('gsize_format', 'lu')\n  glibconfig_conf.set_quoted('gssize_format', 'li')\n  glibconfig_conf.set('glib_msize_type', 'LONG')\"
 old64b=\"  error('GLib requires a 64-bit type. You might want to consider using the GNU C compiler.')\"
 new64b=\"\"
-for old,new in [(old16,new16),(old32,new32),(old64,new64),(oldsz,newsz),(old64b,new64b)]:
+oldva=\"  error('GLib requires a C compiler with support for C99 __VA_ARG__ in macros.')\"
+newva=\"\"
+for old,new in [(old16,new16),(old32,new32),(old64,new64),(oldsz,newsz),(old64b,new64b),(oldva,newva)]:
     if old in s: s = s.replace(old, new, 1)
 open(p,'w').write(s)
 "
