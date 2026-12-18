@@ -3,7 +3,7 @@ set -euxo pipefail
 mkdir -p "$TARGET"
 download() { curl --fail --retry 3 --connect-timeout 20 -L "$1" -o "$2"; }
 build_zlib() {
-download https://zlib.net/fossils/zlib-1.3.1.tar.gz zlib.tar.gz
+download https://github.com/madler/zlib/archive/refs/tags/v1.3.1.tar.gz zlib.tar.gz
 tar xf zlib.tar.gz
 pushd zlib-1.3.1
 emconfigure ./configure --prefix="$TARGET" --static
@@ -113,8 +113,8 @@ cmake --install lzfse-build
 
 }
 build_png() {
-download https://download.sourceforge.net/libpng/libpng-1.6.50.tar.xz png.tar.xz
-tar xf png.tar.xz
+download https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.50.tar.gz png.tar.gz
+tar xf png.tar.gz
 pushd libpng-1.6.50
 emconfigure ./configure --host=wasm32-unknown-emscripten --prefix="$TARGET" --disable-shared --enable-static
 emmake make -j4 install
