@@ -26,10 +26,14 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y zstd
-          # Install ipsw CLI from source (module path has /v3 suffix for v3.x tags)
-          go install github.com/blacktop/ipsw/v3/cmd/ipsw@v3.1.763
-          cp $(go env GOPATH)/bin/ipsw /usr/local/bin/
+          sudo apt-get install -y zstd wget
+          # Download prebuilt ipsw CLI (wget handles the Azure Blob redirect correctly)
+          IPSW_VERSION="v3.1.763"
+          wget -q -O /tmp/ipsw.tar.gz \
+            "https://github.com/blacktop/ipsw/releases/download/${IPSW_VERSION}/ipsw_${IPSW_VERSION}_linux_x86_64.tar.gz"
+          echo "Downloaded: $(du -h /tmp/ipsw.tar.gz | cut -f1)"
+          tar xzf /tmp/ipsw.tar.gz -C /usr/local/bin/
+          chmod +x /usr/local/bin/ipsw
           ipsw version
 
       - name: Prepare firmware
