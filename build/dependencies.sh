@@ -98,6 +98,8 @@ open(p,'w').write(s)
 "
 meson setup --reconfigure glib-build glib-2.75.0 --cross-file=/deps/cross.ini --prefix="$TARGET" --default-library=static --buildtype=release --force-fallback-for=pcre2,gvdb -Dselinux=disabled -Dxattr=false -Dlibmount=disabled -Dnls=disabled -Dtests=false -Dglib_assert=false -Dglib_checks=false
 sed -i -E '/#define HAVE_(CLOSE_RANGE|EPOLL_CREATE|KQUEUE|POSIX_SPAWN|FALLOCATE) 1/d' glib-build/config.h
+# Patch: remove intmax_t/uintmax_t defines that conflict with system bits/alltypes.h
+sed -i -E '/#define (intmax_t|uintmax_t) /d' glib-build/config.h
 meson install -C glib-build
 
 
