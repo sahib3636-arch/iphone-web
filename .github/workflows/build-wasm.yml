@@ -49,12 +49,6 @@ jobs:
   deploy:
     needs: build-wasm
     runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -66,14 +60,21 @@ jobs:
           path: web/runtime/
         continue-on-error: true
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
+      - name: Prepare deploy directory
+        run: |
+          mkdir -p _deploy
+          cp -r web/* _deploy/
+          mkdir -p _deploy/firmware
+          cp -r firmware/* _deploy/firmware/
+          echo "Deploy contents:"
+          ls -la _deploy/
+          echo "Firmware:"
+          ls -la _deploy/firmware/
 
-      - name: Upload to Pages
-        uses: actions/upload-pages-artifact@v3
+      - name: Deploy to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
         with:
-          path: .
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./_deploy
+          publish_branch: gh-pages
+          force_orphan: true

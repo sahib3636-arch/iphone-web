@@ -93,9 +93,8 @@ export function pointerPosition(rect, canvasWidth, canvasHeight, clientX, client
 }
 
 // Firmware auto-load URL (set to null to disable auto-download)
-// When deployed to GitHub Pages, firmware is available at a known path
-// The Python server (serve.py) also serves firmware files from firmware/
-export const firmwareUrl = '/firmware/'; // Auto-loads first firmware file from /firmware/
+// Relative path works on both local server (serve.py maps /firmware/) and GitHub Pages
+export const firmwareUrl = 'firmware/'; // Auto-loads first firmware file from firmware/
 
 // Validate that all required firmware files are present
 export function validateFirmware(files) {
