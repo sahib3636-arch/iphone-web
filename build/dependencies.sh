@@ -127,8 +127,8 @@ download https://github.com/libpixman/pixman/archive/refs/heads/master.tar.gz pi
 tar xf pixman.tar.gz
 pushd pixman-master
 autoreconf -fiv
-# Patch: disable NEON vector code in test utils-prng.c (HAVE_GCC_VECTOR_EXTENSIONS is set on wasm but NEON doesn't exist)
-sed -i 's/#ifdef HAVE_GCC_VECTOR_EXTENSIONS/#if 0 \/* patched: disable vector extensions for wasm *\//' test/utils-prng.c
+# Patch: remove test directory (contains NEON code that doesn't compile on wasm; not needed for library)
+rm -rf test
 emconfigure ./configure --host=wasm32-unknown-emscripten --prefix="$TARGET" --disable-shared --enable-static --disable-gtk --disable-libpng --disable-openmp --disable-arm-simd --disable-arm-neon --disable-vmx --disable-mmx --disable-sse2 --disable-ssse3
 emmake make -j4 install
 popd
