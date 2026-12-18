@@ -104,6 +104,8 @@ sed -i -E '/#define (intmax_t|uintmax_t) /d' glib-build/config.h
 sed -i 's/#define G_STATIC_ASSERT(expr) _Static_assert (expr, \"Expression evaluates to false\")/#define G_STATIC_ASSERT(expr)/' glib-2.75.0/glib/gmacros.h
 # Patch: GLIB_SIZEOF_SIZE_T is -1 (meson couldn't measure); set to 8 for wasm64
 sed -i 's/#define GLIB_SIZEOF_SIZE_T -1/#define GLIB_SIZEOF_SIZE_T 8/' glib-build/glib/glibconfig.h
+# Patch: fix malformed GUINT-8_TO_LE macro in GSIZE_TO_LE
+sed -i 's/GUINT-8_TO_LE/GUINT8_TO_LE/g' glib-build/glib/glibconfig.h
 meson install -C glib-build
 
 
