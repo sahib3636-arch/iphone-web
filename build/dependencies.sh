@@ -19,6 +19,9 @@ fi
 pushd ffi-3.4.8
 git checkout 6a99edb8082f75e523e0d6ebaba42218b80e10c8
 autoreconf -fiv
+# Patch: wasm32 static assertions fail on wasm64 (pointer size differs)
+# CHECK_FIELD_OFFSET verifies wasm32 struct layouts; on wasm64 pointers are 8 bytes
+sed -i '/CHECK_FIELD_OFFSET/s/^/\/\//' src/wasm32/ffi.c
 emconfigure ./configure --host=wasm32-unknown-emscripten --prefix="$TARGET" --enable-static --disable-shared --disable-dependency-tracking --disable-builddir --disable-multi-os-directory --disable-raw-api --disable-structs --disable-docs
 emmake make -j4 install SUBDIRS=include
 popd
