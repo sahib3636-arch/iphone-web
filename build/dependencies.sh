@@ -13,7 +13,7 @@ if [ -f "$ALLTYPES" ]; then
   echo "Patched bits/alltypes.h for MEMORY64"
 fi
 
-download() { curl --fail --retry 3 --connect-timeout 20 -L "$1" -o "$2"; }
+download() { curl --fail --retry 5 --retry-delay 5 --connect-timeout 60 -L "$1" -o "$2"; }
 build_zlib() {
 download https://github.com/madler/zlib/archive/refs/tags/v1.3.1.tar.gz zlib.tar.gz
 tar xf zlib.tar.gz
@@ -123,7 +123,7 @@ meson install -C glib-build
 
 }
 build_pixman() {
-download https://github.com/pixman/pixman/archive/refs/tags/0.42.2.tar.gz pixman.tar.gz
+download https://cairographics.org/releases/pixman-0.42.2.tar.gz pixman.tar.gz
 tar xf pixman.tar.gz
 pushd pixman-0.42.2
 pushd pixman-0.42.2
