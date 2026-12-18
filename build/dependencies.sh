@@ -123,9 +123,9 @@ meson install -C glib-build
 
 }
 build_pixman() {
-download https://cairographics.org/releases/pixman-0.42.2.tar.gz pixman.tar.gz
+download https://github.com/libpixman/pixman/archive/refs/heads/master.tar.gz pixman.tar.gz
 tar xf pixman.tar.gz
-pushd pixman-0.42.2
+pushd pixman-master
 emconfigure ./configure --host=wasm32-unknown-emscripten --prefix="$TARGET" --disable-shared --enable-static --disable-gtk --disable-libpng --disable-openmp --disable-arm-simd --disable-arm-neon --disable-vmx --disable-mmx --disable-sse2 --disable-ssse3
 emmake make -j4 install
 popd
