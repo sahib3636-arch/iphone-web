@@ -29,7 +29,10 @@ jobs:
           sudo apt-get install -y zstd
           # Download prebuilt ipsw CLI (blacktop/ipsw) — handles LZFSE internally
           IPSW_VERSION="v3.1.763"
-          curl -sL "https://github.com/blacktop/ipsw/releases/download/${IPSW_VERSION}/ipsw_${IPSW_VERSION}_linux_x86_64.tar.gz" -o /tmp/ipsw.tar.gz
+          curl -fsSL --retry 3 --retry-delay 5 \
+            "https://github.com/blacktop/ipsw/releases/download/${IPSW_VERSION}/ipsw_${IPSW_VERSION}_linux_x86_64.tar.gz" \
+            -o /tmp/ipsw.tar.gz
+          echo "Downloaded: $(du -h /tmp/ipsw.tar.gz | cut -f1)"
           tar xzf /tmp/ipsw.tar.gz -C /usr/local/bin/
           chmod +x /usr/local/bin/ipsw
           ipsw version
