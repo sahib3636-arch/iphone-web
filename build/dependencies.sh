@@ -192,6 +192,6 @@ gmp) build_gmp ;;
 nettle) build_nettle ;;
 tasn1) build_tasn1 ;;
 lzfse) build_lzfse ;;
-all) build_zlib; build_ffi; build_glib; build_pixman; build_gmp; build_nettle; build_tasn1; build_lzfse; build_png ;;
+all) build_zlib; build_ffi; build_glib; build_pixman; build_gmp; build_nettle; build_lzfse; build_png ;;
 *) exit 2 ;;
 esac
