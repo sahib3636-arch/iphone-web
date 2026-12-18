@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 set -euxo pipefail
 mkdir -p "$TARGET"
+
+# Patch Emscripten bits/alltypes.h for MEMORY64 compatibility
+# Trigger cache population, then fix 'long long' typedefs that conflict with -sMEMORY64=1
+ALLTYPES=/emsdk/upstream/emscripten/cache/sysroot/include/bits/alltypes.h
+if ! [ -f "$ALLTYPES" ]; then
+  echo "" | emcc -o /dev/null -x c - 2>/dev/null || true
+fi
+if [ -f "$ALLTYPES" ]; then
+  sed -i 's/typedef long long /typedef long /g' "$ALLTYPES"
+  echo "Patched bits/alltypes.h for MEMORY64"
+fi
+
 download() { curl --fail --retry 3 --connect-timeout 20 -L "$1" -o "$2"; }
 build_zlib() {
 download https://github.com/madler/zlib/archive/refs/tags/v1.3.1.tar.gz zlib.tar.gz
