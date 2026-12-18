@@ -110,6 +110,11 @@ sed -i 's/GUINT-8_TO_LE/GUINT8_TO_LE/g' glib-build/glib/glibconfig.h
 sed -i '/#define GSIZE_TO_LE/i #define GUINT8_TO_LE(v) (v)' glib-build/glib/glibconfig.h
 # Patch: define HAVE_PTHREAD_CONDATTR_SETCLOCK so GCond uses setclock path (available on Emscripten)
 echo '#define HAVE_PTHREAD_CONDATTR_SETCLOCK 1' >> glib-build/config.h
+# Patch: GSocketFamily enum values are all -1 on wasm; use explicit ints in gnetworkaddress.c switch
+sed -i 's/case G_SOCKET_FAMILY_IPV4:/case 1:/' glib-2.75.0/gio/gnetworkaddress.c
+sed -i 's/case G_SOCKET_FAMILY_IPV6:/case 2:/' glib-2.75.0/gio/gnetworkaddress.c
+sed -i 's/case G_SOCKET_FAMILY_INVALID:/case -1:/' glib-2.75.0/gio/gnetworkaddress.c
+sed -i 's/case G_SOCKET_FAMILY_UNIX:/case 0:/' glib-2.75.0/gio/gnetworkaddress.c
 meson install -C glib-build
 
 
