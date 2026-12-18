@@ -74,7 +74,9 @@ old64=\"  error('Compiler provides no native 64-bit integer type')\"
 new64=\"  gint64 = 'long long'\n  glib_extension='G_GNUC_EXTENSION '\n  gint64_modifier='ll'\n  gint64_format='lli'\n  guint64_format='llu'\n  gint64_constant='(G_GNUC_EXTENSION (val##LL))'\n  guint64_constant='(G_GNUC_EXTENSION (val##ULL))'\n  guint64_align = long_long_align\"
 oldsz=\"  error('Could not determine size of size_t.')\"
 newsz=\"  glibconfig_conf.set('glib_size_type_define', 'long')\n  glibconfig_conf.set_quoted('gsize_modifier', 'l')\n  glibconfig_conf.set_quoted('gssize_modifier', 'l')\n  glibconfig_conf.set_quoted('gsize_format', 'lu')\n  glibconfig_conf.set_quoted('gssize_format', 'li')\n  glibconfig_conf.set('glib_msize_type', 'LONG')\"
-for old,new in [(old16,new16),(old32,new32),(old64,new64),(oldsz,newsz)]:
+old64b=\"  error('GLib requires a 64-bit type. You might want to consider using the GNU C compiler.')\"
+new64b=\"\"
+for old,new in [(old16,new16),(old32,new32),(old64,new64),(oldsz,newsz),(old64b,new64b)]:
     if old in s: s = s.replace(old, new, 1)
 open(p,'w').write(s)
 "
