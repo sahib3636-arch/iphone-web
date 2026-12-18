@@ -158,6 +158,7 @@ build_tasn1() {
 download https://github.com/gnutls/libtasn1/archive/refs/tags/v4.19.0.tar.gz tasn1.tar.gz
 tar xf tasn1.tar.gz
 pushd libtasn1-4.19.0
+mkdir -p src/gl/m4
 autoreconf -fiv
 emconfigure ./configure --host=wasm32-unknown-emscripten --prefix="$TARGET" --disable-shared --enable-static --disable-doc --disable-tools ac_cv_func_malloc_0_nonnull=yes ac_cv_func_realloc_0_nonnull=yes
 emmake make -j4 install
