@@ -107,6 +107,7 @@ cd "$BUILD_DIR"
 
 # Export Emscripten environment
 export AR=emar RANLIB=emranlib NM=emnm STRIP=emstrip
+export PKG_CONFIG_PATH="/opt/wasm/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 
 # Patch: QEMU meson.build errors if sizeof(size_t) != GLIB_SIZEOF_SIZE_T
 # On wasm64 with -sMEMORY64=1, sizeof(size_t)=8 and GLIB_SIZEOF_SIZE_T=8,
