@@ -27,10 +27,24 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zstd
-          # Download prebuilt ipsw CLI (blacktop/ipsw) — handles LZFSE internally
+          # Download prebuilt ipsw CLI via GitHub API (more reliable than release redirect)
           IPSW_VERSION="v3.1.763"
-          curl -fsSL --retry 3 --retry-delay 5 \
-            "https://github.com/blacktop/ipsw/releases/download/${IPSW_VERSION}/ipsw_${IPSW_VERSION}_linux_x86_64.tar.gz" \
+          # Get asset ID from release API
+          ASSET_ID=$(curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+            "https://api.github.com/repos/blacktop/ipsw/releases/tags/${IPSW_VERSION}" | \
+            python3 -c "
+import sys,json
+d=json.load(sys.stdin)
+for a in d.get('assets',[]):
+    if a['name'] == 'ipsw_${IPSW_VERSION}_linux_x86_64.tar.gz':
+        print(a['id'])
+        break
+")
+          echo "Asset ID: $ASSET_ID"
+          # Download via API with octet-stream
+          curl -fsSL -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/octet-stream" \
+            "https://api.github.com/repos/blacktop/ipsw/releases/assets/${ASSET_ID}" \
             -o /tmp/ipsw.tar.gz
           echo "Downloaded: $(du -h /tmp/ipsw.tar.gz | cut -f1)"
           tar xzf /tmp/ipsw.tar.gz -C /usr/local/bin/
