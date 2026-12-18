@@ -1,4 +1,4 @@
-// Firmware extractor worker — decompresses .tar.zst and extracts individual firmware files
+// Firmware extractor worker — decompresses .tar.zst / .tar.gz and extracts firmware files
 importScripts('./fzstd.js');
 
 const fzstd = self.fzstd;
@@ -10,11 +10,42 @@ self.onmessage = async ({ data }) => {
       const arrayBuffer = await file.arrayBuffer();
       const compressed = new Uint8Array(arrayBuffer);
 
-      // Report progress: decompressing
+      // Detect compression type by file name
+      const isGzip = file.name.endsWith('.gz') || file.name.endsWith('.tgz');
+      const isZstd = file.name.endsWith('.zst') || file.name.endsWith('.zstd');
+
       self.postMessage({ type: 'progress', phase: 'decompressing', percent: 10 });
 
-      // Decompress zstd
-      const decompressed = fzstd.decompress(compressed);
+      let decompressed;
+      if (isGzip) {
+        // Use DecompressionStream API for gzip
+        const ds = new DecompressionStream('gzip');
+        const writer = ds.writable.getWriter();
+        writer.write(compressed);
+        writer.close();
+        const reader = ds.readable.getReader();
+        const chunks = [];
+        let total = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          total += value.length;
+        }
+        // Merge chunks
+        decompressed = new Uint8Array(total);
+        let offset = 0;
+        for (const chunk of chunks) {
+          decompressed.set(chunk, offset);
+          offset += chunk.length;
+        }
+      } else if (isZstd) {
+        // Use fzstd for zstd
+        decompressed = fzstd.decompress(compressed);
+      } else {
+        // Assume uncompressed tar
+        decompressed = compressed;
+      }
 
       self.postMessage({ type: 'progress', phase: 'decompressing', percent: 40 });
 

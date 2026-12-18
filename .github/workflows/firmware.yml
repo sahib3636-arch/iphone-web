@@ -12,7 +12,6 @@ on:
         default: '26.0.1'
         required: true
   schedule:
-    # Run daily at 3 AM UTC to refresh firmware
     - cron: '0 3 * * *'
 
 jobs:
@@ -27,39 +26,46 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zstd wget
-          # Download prebuilt ipsw CLI (wget handles the Azure Blob redirect correctly)
-          IPSW_VERSION="v3.1.763"
-          wget -q -O /tmp/ipsw.tar.gz \
-            "https://github.com/blacktop/ipsw/releases/download/${IPSW_VERSION}/ipsw_${IPSW_VERSION}_linux_x86_64.tar.gz"
-          echo "Downloaded: $(du -h /tmp/ipsw.tar.gz | cut -f1)"
-          tar xzf /tmp/ipsw.tar.gz -C /usr/local/bin/
-          chmod +x /usr/local/bin/ipsw
-          ipsw version
 
-      - name: Prepare firmware
+      - name: Try downloading fresh firmware (best effort)
         run: |
+          # Attempt to download fresh firmware using ipsw CLI.
+          # If this fails (network issues, etc.), the committed firmware is used.
           chmod +x firmware/prepare.sh
           DEVICE="${{ github.event.inputs.device || 'iPhone12,1' }}"
           IOS_VERSION="${{ github.event.inputs.ios_version || '26.0.1' }}"
-          OUTPUT="firmware/iphone-${DEVICE}-${IOS_VERSION}.tar.zst"
-          WORKDIR="/tmp/firmware-build"
-          firmware/prepare.sh
+
+          # Try to install ipsw CLI
+          IPSW_VERSION="v3.1.763"
+          if wget -q -O /tmp/ipsw.tar.gz \
+            "https://github.com/blacktop/ipsw/releases/download/${IPSW_VERSION}/ipsw_${IPSW_VERSION}_linux_x86_64.tar.gz" 2>/dev/null; then
+            tar xzf /tmp/ipsw.tar.gz -C /usr/local/bin/
+            chmod +x /usr/local/bin/ipsw
+            echo "ipsw installed"
+            OUTPUT="firmware/iphone-${DEVICE}-${IOS_VERSION}.tar.zst"
+            WORKDIR="/tmp/firmware-build"
+            firmware/prepare.sh
+          else
+            echo "ipsw download failed — using committed firmware"
+          fi
+        continue-on-error: true
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
           name: iphone-firmware
-          path: firmware/*.tar.zst
+          path: firmware/*.tar.*
           retention-days: 30
 
       - name: Commit firmware to repo
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add firmware/*.tar.zst
+          git add firmware/*.tar.*
           if git diff --staged --quiet; then
             echo "No firmware changes to commit"
           else
             git commit -m "chore: update firmware for ${{ github.event.inputs.device || 'iPhone12,1' }} iOS ${{ github.event.inputs.ios_version || '26.0.1' }} [skip ci]"
             git push
           fi
+        continue-on-error: true

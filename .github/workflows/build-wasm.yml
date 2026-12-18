@@ -26,8 +26,6 @@ jobs:
       - name: Build QEMU WASM (TCG JIT, best effort)
         run: |
           chmod +x build/build-qemu-wasm64.sh
-          # Build with Docker/Emscripten. This is best-effort —
-          # if the TCG JIT build fails, we fall back to the committed TCI build.
           docker build \
             --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt \
             -t iphone-web-builder \
@@ -61,18 +59,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download TCG JIT WASM (if available)
+      - name: Download TCG JIT WASM (if available, overrides committed TCI)
         uses: actions/download-artifact@v4
         with:
           name: qemu-wasm-tcg-jit
           path: web/runtime/
-        continue-on-error: true
-
-      - name: Download firmware artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: iphone-firmware
-          path: firmware/
         continue-on-error: true
 
       - name: Setup Pages
