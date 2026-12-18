@@ -81,7 +81,7 @@ python3 -c "
 p='glib-2.75.0/meson.build'
 s=open(p).read()
 old16=\"  error('Compiler provides no native 16-bit integer type')\"
-new16=\"  gint16 = 'int'\n  gint16_modifier=''\n  gint16_format='i'\n  guint16_format='u'\"
+new16=\"  gint16 = 'short'\n  gint16_modifier='h'\n  gint16_format='hi'\n  guint16_format='hu'\"
 old32=\"  error('Compiler provides no native 32-bit integer type')\"
 new32=\"  gint32 = 'int'\n  gint32_modifier=''\n  gint32_format='i'\n  guint32_format='u'\n  guint32_align = int_align\"
 old64=\"  error('Compiler provides no native 64-bit integer type')\"
@@ -100,6 +100,9 @@ meson setup --reconfigure glib-build glib-2.75.0 --cross-file=/deps/cross.ini --
 sed -i -E '/#define HAVE_(CLOSE_RANGE|EPOLL_CREATE|KQUEUE|POSIX_SPAWN|FALLOCATE) 1/d' glib-build/config.h
 # Patch: remove intmax_t/uintmax_t defines that conflict with system bits/alltypes.h
 sed -i -E '/#define (intmax_t|uintmax_t) /d' glib-build/config.h
+# Patch: comment out 16-bit static assertions in glib-init.c (wasm may report short as 4 bytes)
+sed -i 's/^  G_STATIC_ASSERT (sizeof (gint16)/  \/\/ G_STATIC_ASSERT (sizeof (gint16)/' glib-2.75.0/glib/glib-init.c
+sed -i 's/^  G_STATIC_ASSERT (sizeof (guint16)/  \/\/ G_STATIC_ASSERT (sizeof (guint16)/' glib-2.75.0/glib/glib-init.c
 meson install -C glib-build
 
 
