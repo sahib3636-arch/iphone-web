@@ -26,8 +26,13 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y lzfse zstd
-          go install github.com/blacktop/ipsw/v3/cmd/ipsw@latest
+          sudo apt-get install -y zstd
+          # Download prebuilt ipsw CLI (blacktop/ipsw) — handles LZFSE internally
+          IPSW_VERSION="v3.1.763"
+          curl -sL "https://github.com/blacktop/ipsw/releases/download/${IPSW_VERSION}/ipsw_${IPSW_VERSION}_linux_x86_64.tar.gz" -o /tmp/ipsw.tar.gz
+          tar xzf /tmp/ipsw.tar.gz -C /usr/local/bin/
+          chmod +x /usr/local/bin/ipsw
+          ipsw version
 
       - name: Prepare firmware
         run: |
@@ -37,8 +42,6 @@ jobs:
           OUTPUT="firmware/iphone-${DEVICE}-${IOS_VERSION}.tar.zst"
           WORKDIR="/tmp/firmware-build"
           firmware/prepare.sh
-          # Move the output to the firmware directory
-          mv firmware.tar.zst "$OUTPUT"
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
