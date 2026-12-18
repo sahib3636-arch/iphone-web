@@ -62,6 +62,8 @@ emcc $CFLAGS -c resolv.c -o resolv.o
 emar rcs "$TARGET/lib/libresolv.a" resolv.o
 # Patch: meson hard-errors if res_query() not found; fall back to -lresolv stub
 sed -i "s/error('Could not find res_query()')/network_args += ['-lresolv']/" glib-2.75.0/gio/meson.build
+# Patch: ARPA C_IN not available on wasm; skip the check
+sed -i "s/error('Could not find required includes for ARPA C_IN')/gnetworking_h_nameser_compat_include = ''/" glib-2.75.0/gio/meson.build
 # Patch: wasm64/wasm32-meson size mismatches; patch 16/32/64-bit int errors (meson uses newlines, not semicolons)
 python3 -c "
 p='glib-2.75.0/meson.build'
