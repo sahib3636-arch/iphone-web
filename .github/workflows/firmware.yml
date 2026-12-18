@@ -27,8 +27,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zstd
-          # Install ipsw CLI from source (correct module path: github.com/blacktop/ipsw)
-          go install github.com/blacktop/ipsw/cmd/ipsw@v3.1.763
+          # Install ipsw CLI from source (module path has /v3 suffix for v3.x tags)
+          go install github.com/blacktop/ipsw/v3/cmd/ipsw@v3.1.763
           cp $(go env GOPATH)/bin/ipsw /usr/local/bin/
           ipsw version
 
