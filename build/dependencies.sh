@@ -60,6 +60,8 @@ PY
 printf '#include <netdb.h>\nint res_query(const char*n,int c,int t,unsigned char*d,int l){h_errno=HOST_NOT_FOUND;return -1;}\n' > resolv.c
 emcc $CFLAGS -c resolv.c -o resolv.o
 emar rcs "$TARGET/lib/libresolv.a" resolv.o
+# Patch: meson hard-errors if res_query() not found; fall back to -lresolv stub
+sed -i "s/error('Could not find res_query()')/network_args += ['-lresolv']/" glib-2.75.0/gio/meson.build
 meson setup --reconfigure glib-build glib-2.75.0 --cross-file=/deps/cross.ini --prefix="$TARGET" --default-library=static --buildtype=release --force-fallback-for=pcre2,gvdb -Dselinux=disabled -Dxattr=false -Dlibmount=disabled -Dnls=disabled -Dtests=false -Dglib_assert=false -Dglib_checks=false
 sed -i -E '/#define HAVE_(CLOSE_RANGE|EPOLL_CREATE|KQUEUE|POSIX_SPAWN|FALLOCATE) 1/d' glib-build/config.h
 meson install -C glib-build
