@@ -81,22 +81,20 @@ jobs:
           ls -la _deploy/
           ls -la _deploy/firmware/
 
-      - name: Enable GitHub Pages (if not already enabled)
+      - name: Ensure GitHub Pages is enabled
         run: |
-          # GITHUB_TOKEN can't create Pages — use PAT secret to enable it
-          curl -s -X PUT \
+          # POST endpoint creates the Pages site (PUT returns 404 for new repos)
+          curl -s -X POST \
             -H "Authorization: token ${{ secrets.GH_PAT }}" \
             -H "Accept: application/vnd.github+json" \
-            -H "Content-Type: application/json" \
-            -d '{"source":{"branch":"gh-pages","path":"/"}}' \
             "https://api.github.com/repos/${{ github.repository }}/pages" \
             | python3 -c "
           import json,sys
           r=json.load(sys.stdin)
           if 'message' in r:
-              print(f'Pages enable: {r[\"message\"]} (may already be enabled)')
+              print(f'Pages: {r[\"message\"]} (may already be enabled)')
           else:
-              print(f'Pages enabled: {r.get(\"status\")}')
+              print(f'Pages enabled: {r.get(\"html_url\", \"?\")}')
           "
 
       - name: Setup Pages
