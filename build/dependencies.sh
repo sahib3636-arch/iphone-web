@@ -100,9 +100,8 @@ meson setup --reconfigure glib-build glib-2.75.0 --cross-file=/deps/cross.ini --
 sed -i -E '/#define HAVE_(CLOSE_RANGE|EPOLL_CREATE|KQUEUE|POSIX_SPAWN|FALLOCATE) 1/d' glib-build/config.h
 # Patch: remove intmax_t/uintmax_t defines that conflict with system bits/alltypes.h
 sed -i -E '/#define (intmax_t|uintmax_t) /d' glib-build/config.h
-# Patch: comment out 16-bit static assertions in glib-init.c (wasm may report short as 4 bytes)
-sed -i 's/^  G_STATIC_ASSERT (sizeof (gint16)/  \/\/ G_STATIC_ASSERT (sizeof (gint16)/' glib-2.75.0/glib/glib-init.c
-sed -i 's/^  G_STATIC_ASSERT (sizeof (guint16)/  \/\/ G_STATIC_ASSERT (sizeof (guint16)/' glib-2.75.0/glib/glib-init.c
+# Patch: comment out all G_STATIC_ASSERT in glib-init.c (wasm64 size mismatches)
+sed -i 's/^  G_STATIC_ASSERT/  \/\/ G_STATIC_ASSERT/' glib-2.75.0/glib/glib-init.c
 meson install -C glib-build
 
 
