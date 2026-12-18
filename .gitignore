@@ -1,0 +1,16 @@
+# Firmware (built by CI, but we keep a prebuilt copy for testing)
+# firmware/*.tar.zst
+
+# Python
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+
+# OS
+.DS_Store
+
+# Docker build artifacts
+build/target/
+build/src/

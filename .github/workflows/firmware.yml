@@ -1,0 +1,60 @@
+name: Prepare Firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: 'Device ID'
+        default: 'iPhone12,1'
+        required: true
+      ios_version:
+        description: 'iOS version'
+        default: '26.0.1'
+        required: true
+  schedule:
+    # Run daily at 3 AM UTC to refresh firmware
+    - cron: '0 3 * * *'
+
+jobs:
+  prepare-firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lzfse zstd
+          go install github.com/blacktop/ipsw/v3/cmd/ipsw@latest
+
+      - name: Prepare firmware
+        run: |
+          chmod +x firmware/prepare.sh
+          DEVICE="${{ github.event.inputs.device || 'iPhone12,1' }}"
+          IOS_VERSION="${{ github.event.inputs.ios_version || '26.0.1' }}"
+          OUTPUT="firmware/iphone-${DEVICE}-${IOS_VERSION}.tar.zst"
+          WORKDIR="/tmp/firmware-build"
+          firmware/prepare.sh
+          # Move the output to the firmware directory
+          mv firmware.tar.zst "$OUTPUT"
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-firmware
+          path: firmware/*.tar.zst
+          retention-days: 30
+
+      - name: Commit firmware to repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add firmware/*.tar.zst
+          if git diff --staged --quiet; then
+            echo "No firmware changes to commit"
+          else
+            git commit -m "chore: update firmware for ${{ github.event.inputs.device || 'iPhone12,1' }} iOS ${{ github.event.inputs.ios_version || '26.0.1' }} [skip ci]"
+            git push
+          fi

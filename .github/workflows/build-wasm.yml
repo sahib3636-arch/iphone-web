@@ -1,0 +1,82 @@
+name: Build WASM Engine
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Rebuild daily at 4 AM UTC
+    - cron: '0 4 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'build/**'
+      - '.github/workflows/build-wasm.yml'
+
+jobs:
+  build-wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Build QEMU WASM (TCG JIT)
+        run: |
+          chmod +x build/build-qemu-wasm64.sh
+          # The build script uses Docker internally for the Emscripten toolchain
+          # For GitHub Actions, we build inside a container
+          docker build \
+            --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt \
+            -t iphone-web-builder \
+            -f build/Dockerfile .
+
+          docker run --rm \
+            -v "$PWD:/project" \
+            -v /etc/ssl/certs/ca-certificates.crt:/run/build-ca.pem:ro \
+            iphone-web-builder \
+            bash build/build-qemu-wasm64.sh
+
+      - name: Upload WASM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-wasm-tcg-jit
+          path: web/runtime/*
+          retention-days: 30
+
+  deploy:
+    needs: build-wasm
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download WASM artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: qemu-wasm-tcg-jit
+          path: web/runtime/
+
+      - name: Download firmware artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-firmware
+          path: firmware/
+        continue-on-error: true
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload to Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
