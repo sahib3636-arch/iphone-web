@@ -126,6 +126,7 @@ emconfigure "$INFERNO_DIR/configure" \
     --with-devices-aarch64=browser \
     --enable-system \
     --enable-tcg \
+    --enable-tcg-interpreter \
     --enable-pixman --enable-png --enable-lzfse --enable-nettle \
     --enable-fdt \
     --disable-tools --disable-guest-agent --disable-werror --disable-stack-protector \
