@@ -110,19 +110,18 @@ export AR=emar RANLIB=emranlib NM=emnm STRIP=emstrip
 
 # Patch: QEMU meson.build errors if sizeof(size_t) != GLIB_SIZEOF_SIZE_T
 # On wasm64 with -sMEMORY64=1, sizeof(size_t)=8 and GLIB_SIZEOF_SIZE_T=8,
-# but the compile test fails due to different compile flags. Skip the check.
+# but the compile test fails due to different compile flags. Skip the entire if block.
 python3 -c "
 import re
 p = '$INFERNO_DIR/meson.build'
 s = open(p).read()
-old = \"error('''sizeof(size_t) doesn't match GLIB_SIZEOF_SIZE_T.\"
-new = 'pass  # patched: skip sizeof(size_t) check'
-if old in s:
-    s = s.replace(old, new, 1)
-    open(p, 'w').write(s)
+pattern = r\"if not cc\.compiles\('''.*?''', dependencies: glib_pc, args: glib_cflags\)\n  error\('''.*?'''\)\nendif\"
+s2 = re.sub(pattern, '# Patched: skip sizeof(size_t) check for wasm64', s, count=1, flags=re.DOTALL)
+if s2 != s:
+    open(p, 'w').write(s2)
     print('Patched QEMU meson.build: skipped sizeof(size_t) check')
 else:
-    print('WARNING: sizeof(size_t) check not found (may already be patched)')
+    print('WARNING: sizeof(size_t) check block not found (may already be patched)')
 "
 
 # Configure with wasm64 (TCG JIT) instead of wasm32 (TCI only)
