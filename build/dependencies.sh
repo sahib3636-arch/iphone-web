@@ -62,7 +62,7 @@ emcc $CFLAGS -c resolv.c -o resolv.o
 emar rcs "$TARGET/lib/libresolv.a" resolv.o
 # Patch: meson hard-errors if res_query() not found; fall back to -lresolv stub
 sed -i "s/error('Could not find res_query()')/network_args += ['-lresolv']/" glib-2.75.0/gio/meson.build
-# Patch: wasm64 has no native 16-bit int; use int as fallback for gint16 (meson uses newlines, not semicolons)
+# Patch: wasm64/wasm32-meson size mismatches; patch 16/32/64-bit int errors (meson uses newlines, not semicolons)
 python3 -c "
 p='glib-2.75.0/meson.build'
 s=open(p).read()
@@ -70,8 +70,10 @@ old16=\"  error('Compiler provides no native 16-bit integer type')\"
 new16=\"  gint16 = 'int'\n  gint16_modifier=''\n  gint16_format='i'\n  guint16_format='u'\"
 old32=\"  error('Compiler provides no native 32-bit integer type')\"
 new32=\"  gint32 = 'int'\n  gint32_modifier=''\n  gint32_format='i'\n  guint32_format='u'\n  guint32_align = int_align\"
-if old16 in s: s = s.replace(old16, new16, 1)
-if old32 in s: s = s.replace(old32, new32, 1)
+old64=\"  error('Compiler provides no native 64-bit integer type')\"
+new64=\"  gint64 = 'long long'\n  glib_extension='G_GNUC_EXTENSION '\n  gint64_modifier='ll'\n  gint64_format='lli'\n  guint64_format='llu'\n  gint64_constant='(G_GNUC_EXTENSION (val##LL))'\n  guint64_constant='(G_GNUC_EXTENSION (val##ULL))'\n  guint64_align = long_long_align\"
+for old,new in [(old16,new16),(old32,new32),(old64,new64)]:
+    if old in s: s = s.replace(old, new, 1)
 open(p,'w').write(s)
 "
 meson setup --reconfigure glib-build glib-2.75.0 --cross-file=/deps/cross.ini --prefix="$TARGET" --default-library=static --buildtype=release --force-fallback-for=pcre2,gvdb -Dselinux=disabled -Dxattr=false -Dlibmount=disabled -Dnls=disabled -Dtests=false -Dglib_assert=false -Dglib_checks=false
