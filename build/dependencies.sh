@@ -172,7 +172,20 @@ tar xf lzfse.tar.gz
 emcmake cmake -S lzfse-lzfse-1.0 -B lzfse-build -DCMAKE_INSTALL_PREFIX="$TARGET" -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release
 cmake --build lzfse-build -j4
 cmake --install lzfse-build
+# lzfse CMake doesn't install a pkg-config file; create one so meson can find it
+mkdir -p "$TARGET/lib/pkgconfig"
+cat > "$TARGET/lib/pkgconfig/lzfse.pc" <<'PC'
+prefix=/opt/wasm
+exec_prefix=${prefix}
+libdir=${exec_prefix}/lib
+includedir=${prefix}/include
 
+Name: lzfse
+Description: LZFSE compression library
+Version: 1.0
+Libs: -L${libdir} -llzfse
+Cflags: -I${includedir}
+PC
 }
 build_png() {
 download https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.50.tar.gz png.tar.gz
