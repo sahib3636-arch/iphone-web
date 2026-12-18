@@ -1,0 +1,507 @@
+// iPhone · Web — main controller
+import { buildBootArgs, probeArgs, pointerPosition, validateFirmware, firmwareRoles, firmwareUrl } from './config.js';
+import { ensureIsolation } from './isolation.js';
+
+const $ = id => document.getElementById(id);
+
+let worker, extractorWorker;
+let runtimeReady = false, active = false, mode = '';
+let firmwareFiles = {};
+let startedAt = 0, frameCount = 0;
+let bootTimeout;
+let browserReady = false;
+let runtimeAvailable = false;
+let pointer = null;
+
+const log = text => {
+  const el = $('console-output');
+  el.textContent += text;
+  el.scrollTop = el.scrollHeight;
+};
+
+function setError(message) {
+  const el = $('error-msg');
+  if (message) { el.textContent = message; el.hidden = false; }
+  else { el.hidden = true; }
+}
+
+function setStatus(text, ok = null) {
+  const pill = $('browser-status');
+  pill.querySelector('.dot') && (pill.querySelector('i.dot') || (() => {
+    const i = document.createElement('i');
+    i.className = 'dot';
+    pill.insertBefore(i, pill.firstChild);
+  })());
+  if (ok === true) pill.classList.add('ok');
+  else if (ok === false) pill.classList.add('fail');
+  else pill.classList.remove('ok', 'fail');
+  pill.innerHTML = `<i class="dot"></i> ${text}`;
+}
+
+function setBootStatus(text) {
+  $('boot-status').textContent = text;
+}
+
+function setProgress(percent, text) {
+  const bar = $('firmware-progress');
+  if (percent >= 0) {
+    bar.hidden = false;
+    $('progress-fill').style.width = percent + '%';
+    if (text) $('progress-text').textContent = text;
+  } else {
+    bar.hidden = true;
+  }
+}
+
+function setFirmwareInfo(text) {
+  $('firmware-info').textContent = text;
+}
+
+function updateStartButton() {
+  const ready = browserReady && runtimeAvailable && firmwareFiles && Object.keys(firmwareFiles).length > 0;
+  $('start-btn').disabled = !ready;
+}
+
+// ===== Browser capability check =====
+async function checkBrowser() {
+  const checks = [];
+
+  // WebAssembly
+  const hasWasm = typeof WebAssembly === 'object';
+  checks.push(hasWasm);
+
+  // SharedArrayBuffer + cross-origin isolation
+  let hasSAB = false;
+  let hasCOI = false;
+  try {
+    if (!await ensureIsolation()) {
+      setError('Cross-origin isolation failed. Reload the page.');
+      return false;
+    }
+    hasSAB = typeof SharedArrayBuffer !== 'undefined';
+    hasCOI = self.crossOriginIsolated;
+    checks.push(hasSAB);
+    checks.push(hasCOI);
+  } catch (e) {
+    setError('Isolation error: ' + e.message);
+    return false;
+  }
+
+  browserReady = checks.every(Boolean);
+  if (browserReady) {
+    setStatus('Browser ready', true);
+  } else {
+    setStatus('Browser not ready', false);
+    setError('This browser needs SharedArrayBuffer and cross-origin isolation. Try Chrome on Android.');
+  }
+
+  return browserReady;
+}
+
+// ===== Check runtime availability =====
+let engineType = 'TCI';
+async function checkRuntime() {
+  try {
+    const resp = await fetch(new URL('./runtime/manifest.json', import.meta.url));
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const manifest = await resp.json();
+    runtimeAvailable = !!(manifest.files?.['inferno.mjs'] && manifest.files?.['qemu-system-aarch64.wasm']);
+    // Detect engine type: TCG JIT (wasm64) or TCI (wasm32 interpreter)
+    // The manifest may include an "engine" field, or we infer from build config
+    engineType = manifest.engine || (manifest.cpu === 'wasm64' ? 'TCG JIT' : 'TCI');
+  } catch {
+    runtimeAvailable = false;
+  }
+  if (!runtimeAvailable) {
+    setError('WASM runtime not found. Run the build first.');
+  }
+  return runtimeAvailable;
+}
+
+// ===== Firmware extraction =====
+function setupFirmwareExtractor() {
+  extractorWorker = new Worker(new URL('./firmware-extractor.js', import.meta.url), { type: 'module' });
+
+  extractorWorker.onmessage = ({ data }) => {
+    if (data.type === 'progress') {
+      setProgress(data.percent, data.phase + '…');
+    } else if (data.type === 'done') {
+      firmwareFiles = data.files;
+      const names = data.names || Object.keys(data.files);
+      setFirmwareInfo(`${names.length} files: ${names.join(', ')}`);
+      setProgress(-1);
+      setError(null);
+      updateStartButton();
+
+      // Show which required roles are missing
+      const validation = validateFirmware(firmwareFiles);
+      if (!validation.ok) {
+        setFirmwareInfo(validation.error);
+      }
+    } else if (data.type === 'error') {
+      setFirmwareInfo('Extraction failed');
+      setError(data.message);
+      setProgress(-1);
+    }
+  };
+}
+
+// ===== Boot =====
+async function startBoot() {
+  if (!browserReady || !runtimeAvailable) return;
+
+  const config = {
+    machine: $('device-select').value,
+    memory: Number($('memory-select').value),
+    swap: $('swap-enable').checked,
+    swapCache: 256,
+    swapBackend: 'auto',
+    format: 'raw',
+    bootargs: '-v serial=3',
+  };
+
+  // Validate firmware
+  const validation = validateFirmware(firmwareFiles);
+  if (!validation.ok) {
+    setError(validation.error);
+    return;
+  }
+
+  setError(null);
+  $('setup-screen').hidden = true;
+  $('device-screen').hidden = false;
+  $('console-panel').hidden = false;
+
+  mode = 'ios';
+  active = true;
+  frameCount = 0;
+  $('frames') && ($('frames').textContent = '0');
+  $('boot-spinner').style.display = 'block';
+  setBootStatus('Booting iOS…');
+  $('phone-overlay').classList.remove('hidden');
+
+  // Start emulator worker
+  worker = new Worker(new URL('./emulator-worker.js', import.meta.url), { type: 'module' });
+
+  worker.onerror = event => {
+    event.preventDefault();
+    log('[ERROR] Worker error: ' + (event.message || 'unknown') + '\n');
+    setBootStatus('Boot failed');
+  };
+
+  worker.onmessage = ({ data }) => {
+    handleWorkerMessage(data);
+  };
+
+  // 180-second timeout for boot
+  bootTimeout = setTimeout(() => {
+    if (active && !runtimeReady) {
+      setBootStatus('Boot taking longer than expected…');
+      log('[WARN] 180s elapsed, still waiting for runtime\n');
+    }
+  }, 180000);
+
+  worker.postMessage({
+    type: 'start',
+    mode: 'ios',
+    config,
+    files: firmwareFiles,
+  });
+}
+
+function handleWorkerMessage(data) {
+  switch (data.type) {
+    case 'serial':
+      log(data.text);
+      // Check for iOS boot indicators
+      if (data.text.includes('Inferno') || data.text.includes('qemu') || data.text.includes('boot')) {
+        setBootStatus('Booting…');
+      }
+      if (data.text.includes('panic') || data.text.includes('error') || data.text.includes('fatal')) {
+        setBootStatus('Boot error — see console');
+      }
+      break;
+
+    case 'arguments':
+      log('$ qemu-system-aarch64 ' + data.args.map(a => a.includes(' ') ? JSON.stringify(a) : a).join(' ') + '\n\n');
+      break;
+
+    case 'swap-ready':
+      log('[swap] ' + (data.backend || 'OPFS').toUpperCase() + ' ready\n');
+      break;
+
+    case 'runtime-ready':
+      runtimeReady = true;
+      clearTimeout(bootTimeout);
+      setBootStatus('Runtime started — waiting for iOS…');
+      log('[runtime] Inferno engine ready\n');
+      break;
+
+    case 'display-ready':
+      setBootStatus('Display active — waiting for frames…');
+      break;
+
+    case 'frame':
+      handleFrame(data);
+      break;
+
+    case 'paused':
+      setBootStatus(data.paused ? 'Paused' : 'Running…');
+      break;
+
+    case 'error':
+      log('[ERROR] ' + data.message + '\n');
+      setBootStatus('Error: ' + data.message);
+      break;
+
+    case 'exit':
+      log('[exit ' + data.code + ']\n');
+      finishSession(data.code ? 'failed' : 'stopped');
+      break;
+  }
+}
+
+function handleFrame(data) {
+  const canvas = $('phone-canvas');
+  if (canvas.width !== data.width || canvas.height !== data.height) {
+    canvas.width = data.width;
+    canvas.height = data.height;
+  }
+
+  try {
+    const ctx = canvas.getContext('2d', { alpha: false });
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(data.buffer), data.width, data.height), 0, 0);
+  } catch (e) {
+    // Ignore frame errors — some browsers may have issues with large ImageData
+  }
+
+  // Hide overlay on first frame
+  $('phone-overlay').classList.add('hidden');
+  $('boot-spinner').style.display = 'none';
+  setBootStatus('Running');
+
+  frameCount++;
+}
+
+function finishSession(state = '') {
+  clearTimeout(bootTimeout);
+  if (worker) {
+    worker.terminate();
+    worker = null;
+  }
+  active = false;
+  runtimeReady = false;
+  $('setup-screen').hidden = false;
+  $('device-screen').hidden = true;
+  $('boot-spinner').style.display = 'block';
+  setBootStatus('Booting iOS…');
+  $('phone-overlay').classList.remove('hidden');
+
+  if (state === 'failed') {
+    setError('Session ended with error. Check console for details.');
+  }
+}
+
+// ===== Pointer input =====
+function sendPointer(event, down) {
+  if (!worker || !active) return;
+  const canvas = $('phone-canvas');
+  const rect = canvas.getBoundingClientRect();
+  const pos = pointerPosition(rect, canvas.width, canvas.height, event.clientX, event.clientY);
+  worker.postMessage({ type: 'pointer', ...pos, down });
+}
+
+function setupPointerInput() {
+  const canvas = $('phone-canvas');
+
+  canvas.addEventListener('pointerdown', event => {
+    if (pointer !== null) return;
+    pointer = event.pointerId;
+    canvas.setPointerCapture(pointer);
+    sendPointer(event, true);
+  });
+
+  canvas.addEventListener('pointermove', event => {
+    if (pointer === event.pointerId) sendPointer(event, true);
+  });
+
+  const endPointer = event => {
+    if (pointer !== event.pointerId) return;
+    sendPointer(event, false);
+    pointer = null;
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+
+  window.addEventListener('blur', () => {
+    if (pointer !== null) {
+      worker?.postMessage({ type: 'pointer', x: 0, y: 0, down: false });
+      pointer = null;
+    }
+  });
+}
+
+// ===== Controls =====
+function setupControls() {
+  $('start-btn').addEventListener('click', startBoot);
+
+  $('firmware-btn').addEventListener('click', () => {
+    $('firmware-file').click();
+  });
+
+  $('autoload-btn').addEventListener('click', async () => {
+    if (!firmwareUrl) {
+      setError('Auto-load URL not configured. Set firmwareUrl in config.js');
+      return;
+    }
+    setFirmwareInfo('Downloading firmware…');
+    setProgress(0, 'Downloading');
+    setError(null);
+    try {
+      // If the URL is a directory, try to list it and find the firmware archive
+      let fileUrl = firmwareUrl;
+      const resp = await fetch(firmwareUrl);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const contentType = resp.headers.get('content-type') || '';
+
+      if (contentType.includes('text/html')) {
+        // It's a directory listing — parse for .tar.zst files
+        const html = await resp.text();
+        const match = html.match(/href="([^"]+\.tar\.zst)"/);
+        if (!match) throw new Error('No firmware archive found in directory');
+        // Build the full URL
+        const base = firmwareUrl.endsWith('/') ? firmwareUrl : firmwareUrl + '/';
+        fileUrl = base + match[1];
+      }
+
+      const fileResp = await fetch(fileUrl);
+      if (!fileResp.ok) throw new Error('HTTP ' + fileResp.status);
+      const blob = await fileResp.blob();
+      const file = new File([blob], 'firmware.tar.zst', { type: 'application/octet-stream' });
+      extractorWorker.postMessage({ type: 'extract', file });
+    } catch (e) {
+      setFirmwareInfo('Auto-load failed');
+      setError(e.message);
+      setProgress(-1);
+    }
+  });
+
+  $('firmware-file').addEventListener('change', async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    setFirmwareInfo('Extracting…');
+    setProgress(0, 'Starting');
+    setError(null);
+
+    extractorWorker.postMessage({ type: 'extract', file });
+  });
+
+  $('stop-btn').addEventListener('click', () => {
+    log('\n[Session stopped]\n');
+    finishSession('stopped');
+  });
+
+  $('home-btn').addEventListener('click', () => {
+    worker?.postMessage({ type: 'home' });
+  });
+
+  $('vol-up').addEventListener('click', () => {
+    worker?.postMessage({ type: 'volup' });
+  });
+
+  $('vol-down').addEventListener('click', () => {
+    worker?.postMessage({ type: 'voldown' });
+  });
+
+  $('screenshot-btn').addEventListener('click', () => {
+    const canvas = $('phone-canvas');
+    canvas.toBlob(blob => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'iphone-screen-' + Date.now() + '.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+  });
+
+  $('console-toggle').addEventListener('click', () => {
+    const panel = $('console-panel');
+    panel.classList.toggle('collapsed');
+  });
+
+  $('console-clear').addEventListener('click', () => {
+    $('console-output').textContent = '';
+  });
+
+  // Memory slider max update based on swap
+  $('swap-enable').addEventListener('change', () => {
+    const swap = $('swap-enable').checked;
+    const memSelect = $('memory-select');
+    if (swap) {
+      memSelect.querySelector('option[value="4096"]').disabled = false;
+    } else {
+      if (Number(memSelect.value) > 1792) memSelect.value = '1024';
+      memSelect.querySelector('option[value="4096"]').disabled = true;
+    }
+  });
+}
+
+// ===== Init =====
+async function init() {
+  // Check browser capabilities
+  const browserOk = await checkBrowser();
+
+  if (browserOk) {
+    setupFirmwareExtractor();
+    setupControls();
+    setupPointerInput();
+
+    // Check runtime
+    const runtimeOk = await checkRuntime();
+    if (runtimeOk) {
+      $('firmware-section').hidden = false;
+      $('browser-status').innerHTML = '<i class="dot"></i> Ready to boot';
+      $('browser-status').classList.add('ok');
+
+      // Show engine type
+      const badge = $('engine-badge');
+      badge.hidden = false;
+      if (engineType === 'TCG JIT') {
+        badge.textContent = '⚙ TCG JIT';
+        badge.className = 'engine-badge jit';
+      } else {
+        badge.textContent = 'TCI Interpreter';
+        badge.className = 'engine-badge tci';
+      }
+    }
+
+    // Load saved config
+    try {
+      const stored = JSON.parse(localStorage.getItem('iphone-web-config') || 'null');
+      if (stored) {
+        if (['t8030', 's8000'].includes(stored.machine)) $('device-select').value = stored.machine;
+        if (Number.isInteger(stored.memory)) $('memory-select').value = String(stored.memory);
+        if (typeof stored.swap === 'boolean') $('swap-enable').checked = stored.swap;
+      }
+    } catch {}
+
+    // Save config on changes
+    const saveConfig = () => {
+      try {
+        localStorage.setItem('iphone-web-config', JSON.stringify({
+          machine: $('device-select').value,
+          memory: Number($('memory-select').value),
+          swap: $('swap-enable').checked,
+        }));
+      } catch {}
+    };
+    $('device-select').addEventListener('change', saveConfig);
+    $('memory-select').addEventListener('change', saveConfig);
+    $('swap-enable').addEventListener('change', saveConfig);
+  }
+}
+
+init();

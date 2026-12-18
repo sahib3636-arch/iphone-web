@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="description" content="iPhone in your browser — real ARM64 iOS emulation via Inferno/QEMU compiled to WebAssembly. Runs entirely on your device.">
+<title>iPhone · Web</title>
+<link rel="stylesheet" href="./style.css">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<div id="app">
+  <!-- Boot / setup screen -->
+  <section id="setup-screen" class="screen-section">
+    <div class="setup-card">
+      <div class="logo">
+        <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+          <rect x="10" y="2" width="28" height="44" rx="5" stroke="currentColor" stroke-width="2.5"/>
+          <circle cx="24" cy="40" r="1.5" fill="currentColor"/>
+          <circle cx="18" cy="8" r="1" fill="currentColor"/>
+          <circle cx="30" cy="8" r="1" fill="currentColor"/>
+        </svg>
+      </div>
+      <h1>iPhone <span class="tag">· Web</span></h1>
+      <p class="subtitle">Real ARM64 iOS emulation in your browser.<br>Runs entirely on your device — nothing is streamed.</p>
+
+      <div class="status-row">
+        <span class="status-pill" id="browser-status"><i class="dot"></i> Checking browser…</span>
+        <span class="engine-badge" id="engine-badge" hidden></span>
+      </div>
+
+      <div id="firmware-section" class="firmware-section" hidden>
+        <div class="firmware-header">
+          <span class="label">Firmware</span>
+          <span id="firmware-info" class="firmware-info">Not loaded</span>
+        </div>
+        <input type="file" id="firmware-file" accept=".tar.zst,.tar,.tar.gz,.tgz,.zip" style="display:none">
+        <div class="firmware-buttons">
+          <button id="firmware-btn" class="secondary-btn">
+            <span>⬑</span> Select firmware
+          </button>
+          <button id="autoload-btn" class="secondary-btn autoload">
+            <span>↓</span> Auto-load
+          </button>
+        </div>
+        <p class="hint" id="firmware-hint">Select the Inferno disk set (.tar.zst). Files are extracted locally in your browser.</p>
+        <div id="firmware-progress" class="progress-bar" hidden>
+          <div class="progress-fill" id="progress-fill"></div>
+          <span id="progress-text" class="progress-text"></span>
+        </div>
+      </div>
+
+      <div class="config-row">
+        <label for="device-select">Device</label>
+        <select id="device-select">
+          <option value="t8030">iPhone 11 · A13 / T8030</option>
+          <option value="s8000">iPhone 6s · A9 / S8000</option>
+        </select>
+      </div>
+
+      <div class="config-row">
+        <label for="memory-select">Memory</label>
+        <select id="memory-select">
+          <option value="1024">1 GB</option>
+          <option value="2048" selected>2 GB</option>
+          <option value="3072">3 GB</option>
+          <option value="4096">4 GB (with swap)</option>
+        </select>
+      </div>
+
+      <div class="config-row checkbox-row">
+        <label>
+          <input type="checkbox" id="swap-enable" checked>
+          <span>RAM swap to disk (OPFS)</span>
+        </label>
+      </div>
+
+      <button id="start-btn" class="primary-btn" disabled>
+        <span class="play-icon">▶</span> Boot iPhone
+      </button>
+
+      <p id="error-msg" class="error-msg" hidden></p>
+    </div>
+  </section>
+
+  <!-- iPhone device view -->
+  <section id="device-screen" class="screen-section" hidden>
+    <div class="device-frame">
+      <div class="device-notch"></div>
+      <div class="device-screen-area">
+        <canvas id="phone-canvas" width="414" height="896"></canvas>
+        <div id="phone-overlay" class="phone-overlay">
+          <div class="overlay-content">
+            <div class="spinner" id="boot-spinner"></div>
+            <p id="boot-status">Booting iOS…</p>
+          </div>
+        </div>
+      </div>
+      <div class="device-home-bar"></div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls-bar">
+      <button id="home-btn" class="ctrl-btn" title="Home">⌂</button>
+      <button id="lock-btn" class="ctrl-btn" title="Lock/Wake">⏺</button>
+      <button id="vol-up" class="ctrl-btn" title="Volume Up">＋</button>
+      <button id="vol-down" class="ctrl-btn" title="Volume Down">－</button>
+      <button id="screenshot-btn" class="ctrl-btn" title="Screenshot">⤓</button>
+      <button id="stop-btn" class="ctrl-btn danger" title="Stop">■</button>
+    </div>
+  </section>
+
+  <!-- Console -->
+  <div id="console-panel" class="console-panel" hidden>
+    <div class="console-header">
+      <span class="console-title"><i></i> SERIAL CONSOLE</span>
+      <div class="console-actions">
+        <button id="console-toggle" class="icon-btn">▾</button>
+        <button id="console-clear" class="icon-btn">✕</button>
+      </div>
+    </div>
+    <pre id="console-output" class="console-output"></pre>
+  </div>
+</div>
+</body>
+</html>
