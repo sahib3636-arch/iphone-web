@@ -10,6 +10,15 @@ on:
       - 'build/**'
       - '.github/workflows/build-wasm.yml'
 
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   build-wasm:
     runs-on: ubuntu-latest
@@ -49,8 +58,9 @@ jobs:
   deploy:
     needs: build-wasm
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -68,21 +78,17 @@ jobs:
           cp -r web/* _deploy/
           mkdir -p _deploy/firmware
           cp -r firmware/* _deploy/firmware/
-          echo "Deploy contents:"
           ls -la _deploy/
-          echo "Firmware:"
           ls -la _deploy/firmware/
 
-      - name: Deploy to gh-pages branch
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
 
-          # Create orphan branch and force push
-          git fetch origin gh-pages 2>/dev/null || true
-          git checkout --orphan gh-pages
-          git rm -rf . --quiet
-          cp -r _deploy/* .
-          git add -A
-          git commit -m "deploy: iPhone web app (TCG JIT runtime + firmware) [skip ci]"
-          git push --force origin gh-pages
+      - name: Upload to Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_deploy
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
