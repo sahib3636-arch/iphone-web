@@ -64,14 +64,15 @@ emar rcs "$TARGET/lib/libresolv.a" resolv.o
 sed -i "s/error('Could not find res_query()')/network_args += ['-lresolv']/" glib-2.75.0/gio/meson.build
 # Patch: wasm64 has no native 16-bit int; use int as fallback for gint16 (meson uses newlines, not semicolons)
 python3 -c "
-import re
 p='glib-2.75.0/meson.build'
 s=open(p).read()
-old=\"  error('Compiler provides no native 16-bit integer type')\"
-new=\"  gint16 = 'int'\n  gint16_modifier=''\n  gint16_format='i'\n  guint16_format='u'\"
-if old not in s:
-    raise SystemExit('16-bit int anchor missing')
-open(p,'w').write(s.replace(old,new,1))
+old16=\"  error('Compiler provides no native 16-bit integer type')\"
+new16=\"  gint16 = 'int'\n  gint16_modifier=''\n  gint16_format='i'\n  guint16_format='u'\"
+old32=\"  error('Compiler provides no native 32-bit integer type')\"
+new32=\"  gint32 = 'int'\n  gint32_modifier=''\n  gint32_format='i'\n  guint32_format='u'\n  guint32_align = int_align\"
+if old16 in s: s = s.replace(old16, new16, 1)
+if old32 in s: s = s.replace(old32, new32, 1)
+open(p,'w').write(s)
 "
 meson setup --reconfigure glib-build glib-2.75.0 --cross-file=/deps/cross.ini --prefix="$TARGET" --default-library=static --buildtype=release --force-fallback-for=pcre2,gvdb -Dselinux=disabled -Dxattr=false -Dlibmount=disabled -Dnls=disabled -Dtests=false -Dglib_assert=false -Dglib_checks=false
 sed -i -E '/#define HAVE_(CLOSE_RANGE|EPOLL_CREATE|KQUEUE|POSIX_SPAWN|FALLOCATE) 1/d' glib-build/config.h
