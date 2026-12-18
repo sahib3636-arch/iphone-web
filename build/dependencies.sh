@@ -147,6 +147,7 @@ download https://github.com/gnutls/nettle/archive/refs/tags/nettle_3.10.2_releas
 tar xf nettle.tar.gz
 mv nettle-nettle_3.10.2_release_20250626 nettle-3.10.2
 pushd nettle-3.10.2
+autoreconf -fiv
 emconfigure ./configure --host=wasm32-unknown-emscripten --prefix="$TARGET" --disable-assembler --disable-shared --enable-static --disable-documentation
 emmake make -j4 install
 popd
@@ -157,6 +158,7 @@ build_tasn1() {
 download https://github.com/gnutls/libtasn1/archive/refs/tags/v4.19.0.tar.gz tasn1.tar.gz
 tar xf tasn1.tar.gz
 pushd libtasn1-4.19.0
+autoreconf -fiv
 emconfigure ./configure --host=wasm32-unknown-emscripten --prefix="$TARGET" --disable-shared --enable-static --disable-doc --disable-tools ac_cv_func_malloc_0_nonnull=yes ac_cv_func_realloc_0_nonnull=yes
 emmake make -j4 install
 popd
