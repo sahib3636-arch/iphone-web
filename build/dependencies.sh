@@ -106,6 +106,8 @@ sed -i 's/#define G_STATIC_ASSERT(expr) _Static_assert (expr, \"Expression evalu
 sed -i 's/#define GLIB_SIZEOF_SIZE_T -1/#define GLIB_SIZEOF_SIZE_T 8/' glib-build/glib/glibconfig.h
 # Patch: fix malformed GUINT-8_TO_LE macro in GSIZE_TO_LE
 sed -i 's/GUINT-8_TO_LE/GUINT8_TO_LE/g' glib-build/glib/glibconfig.h
+# Patch: define GUINT8_TO_LE as no-op (wasm is little-endian); meson didn't generate it
+sed -i '/#define GSIZE_TO_LE/i #define GUINT8_TO_LE(v) (v)' glib-build/glib/glibconfig.h
 meson install -C glib-build
 
 
