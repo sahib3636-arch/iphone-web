@@ -76,8 +76,8 @@ emar rcs "$TARGET/lib/libresolv.a" resolv.o
 sed -i "s/error('Could not find res_query()')/network_args += ['-lresolv']/" glib-2.75.0/gio/meson.build
 # Patch: ARPA C_IN not available on wasm; skip the check
 sed -i "s/error('Could not find required includes for ARPA C_IN')/gnetworking_h_nameser_compat_include = ''/" glib-2.75.0/gio/meson.build
-# Patch: socket() not available on wasm; skip the error
-sed -i "s/error('Could not find socket()')/pass  # socket() not available on wasm/" glib-2.75.0/gio/meson.build
+# Patch: socket() not available on wasm; replace error with no-op comment
+sed -i "s/error('Could not find socket()')/# socket() not available on wasm/" glib-2.75.0/gio/meson.build
 # Patch: wasm64/wasm32-meson size mismatches; patch 16/32/64-bit int errors (meson uses newlines, not semicolons)
 python3 -c "
 p='glib-2.75.0/meson.build'
