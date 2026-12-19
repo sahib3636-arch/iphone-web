@@ -187,6 +187,7 @@ Name: lzfse
 Description: LZFSE compression library
 Version: 1.0
 Libs: -L${libdir} -llzfse
+Libs.static: -L${libdir} -llzfse
 Cflags: -I${includedir}
 PC
 }
