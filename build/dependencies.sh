@@ -165,6 +165,20 @@ int sys_nerr = 4;
 else:
     print('pcre2grep.c already patched')
 "
+# Patch: create stub libtasn1.h for img4.h (only needs asn1_static_node type)
+mkdir -p "$TARGET/include"
+cat > "$TARGET/include/libtasn1.h" << 'TASN1H'
+/* Stub libtasn1.h - only provides asn1_static_node for img4.h */
+#ifndef __LIBTASN1_H__
+#define __LIBTASN1_H__
+typedef struct {
+    const char *name;
+    unsigned long id;
+    const void *value;
+} asn1_static_node;
+#endif
+TASN1H
+echo 'Created stub libtasn1.h'
 sed -i -E '/#define HAVE_(CLOSE_RANGE|EPOLL_CREATE|KQUEUE|POSIX_SPAWN|FALLOCATE) 1/d' glib-build/config.h
 # Patch: remove intmax_t/uintmax_t defines that conflict with system bits/alltypes.h
 python3 -c "
