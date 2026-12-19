@@ -118,10 +118,10 @@ write('configs/devices/aarch64-softmmu/browser.mak', 'CONFIG_ARM_VIRT=y\nCONFIG_
 replace('hw/arm/apple-silicon/meson.build',
         "arm_common_ss.add(when: 'CONFIG_APPLE_SOC', if_true: tasn1)",
         "arm_common_ss.add(when: 'CONFIG_APPLE_SOC', if_true: [tasn1, liblzfse])")
-# Patch: find_library('lzfse') doesn't pick up -L from c_args; add explicit args
+# Patch: find_library('lzfse') doesn't pick up -L from c_args; use pkg-config dependency instead
 replace('meson.build',
         "liblzfse = cc.find_library('lzfse', has_headers: ['lzfse.h'],",
-        "liblzfse = cc.find_library('lzfse', has_headers: ['lzfse.h'], args: ['-L/opt/wasm/lib'],")
+        "liblzfse = dependency('lzfse', static: true, required: get_option('lzfse')) if get_option('lzfse').enabled() else not_found\n  if not liblzfse.found():\n    liblzfse = cc.find_library('lzfse', has_headers: ['lzfse.h'],")
 replace('hw/cxl/cxl-host-stubs.c', 'void cxl_fmws_link_targets(Error **errp) {};',
         'GSList *cxl_fmws_get_all_sorted(void) { return NULL; }\nvoid cxl_fmws_link_targets(Error **errp) {};')
 shutil.copyfile(project / 'build/browser-swap.c', source / 'ui/browser-swap.c')
