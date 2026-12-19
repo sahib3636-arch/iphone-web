@@ -165,20 +165,78 @@ int sys_nerr = 4;
 else:
     print('pcre2grep.c already patched')
 "
-# Patch: create stub libtasn1.h for img4.h (only needs asn1_static_node type)
+# Patch: create stub libtasn1.h for img4.h and boot.c (IMG4 parsing not needed; kernel/dtb passed via cmdline)
 mkdir -p "$TARGET/include"
 cat > "$TARGET/include/libtasn1.h" << 'TASN1H'
-/* Stub libtasn1.h - only provides asn1_static_node for img4.h */
+/* Stub libtasn1.h - provides declarations for img4.h and boot.c compilation.
+   IMG4 firmware image parsing is not used (kernel/dtb passed via QEMU cmdline). */
 #ifndef __LIBTASN1_H__
 #define __LIBTASN1_H__
+
+#include <stdint.h>
+#include <stddef.h>
+
+#define ASN1_SUCCESS 0
+#define ASN1_MEM_ERROR (-1)
+#define ASN1_MAX_ERROR_DESCRIPTION_SIZE 256
+
+typedef struct asn1_node_st {
+    void *data;
+} asn1_node;
+
 typedef struct {
     const char *name;
     unsigned long id;
     const void *value;
 } asn1_static_node;
+
+extern const asn1_static_node img4_definitions_array[];
+
+int asn1_array2tree(const asn1_static_node array[], asn1_node **tree, char *error_description);
+int asn1_create_element(asn1_node *root, const char *name, asn1_node **element);
+int asn1_der_decoding(asn1_node *element, const uint8_t *buf, uint32_t len, char *error_description);
+void asn1_delete_structure(asn1_node **element);
+int asn1_read_value(asn1_node *element, const char *name, void *value, size_t *len);
+
 #endif
 TASN1H
-echo 'Created stub libtasn1.h'
+echo 'Created stub libtasn1.h with function declarations'
+
+# Also create stub libtasn1.c implementations
+mkdir -p "$TARGET/lib"
+cat > "$TARGET/lib/libtasn1_stub.c" << 'TASN1C'
+/* Stub libtasn1 implementations - IMG4 parsing not used, return errors */
+#include <libtasn1.h>
+#include <string.h>
+
+const asn1_static_node img4_definitions_array[] = {
+    { "Img4", 536872976, NULL },
+    { NULL, 0, NULL }
+};
+
+int asn1_array2tree(const asn1_static_node array[], asn1_node **tree, char *error_description) {
+    if (error_description) strcpy(error_description, "libtasn1 stub: not available");
+    return ASN1_MEM_ERROR;
+}
+
+int asn1_create_element(asn1_node *root, const char *name, asn1_node **element) {
+    return ASN1_MEM_ERROR;
+}
+
+int asn1_der_decoding(asn1_node *element, const uint8_t *buf, uint32_t len, char *error_description) {
+    if (error_description) strcpy(error_description, "libtasn1 stub: not available");
+    return ASN1_MEM_ERROR;
+}
+
+void asn1_delete_structure(asn1_node **element) {
+    /* no-op */
+}
+
+int asn1_read_value(asn1_node *element, const char *name, void *value, size_t *len) {
+    return ASN1_MEM_ERROR;
+}
+TASN1C
+echo 'Created stub libtasn1.c implementations'
 sed -i -E '/#define HAVE_(CLOSE_RANGE|EPOLL_CREATE|KQUEUE|POSIX_SPAWN|FALLOCATE) 1/d' glib-build/config.h
 # Patch: remove intmax_t/uintmax_t defines that conflict with system bits/alltypes.h
 python3 -c "

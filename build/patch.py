@@ -118,6 +118,10 @@ write('configs/devices/aarch64-softmmu/browser.mak', 'CONFIG_ARM_VIRT=y\nCONFIG_
 replace('hw/arm/apple-silicon/meson.build',
         "arm_common_ss.add(when: 'CONFIG_APPLE_SOC', if_true: tasn1)",
         "arm_common_ss.add(when: 'CONFIG_APPLE_SOC', if_true: [tasn1, liblzfse])")
+# Patch: add libtasn1 stub source to apple-silicon build (IMG4 parsing not used)
+replace('hw/arm/apple-silicon/meson.build',
+        "    't8030.c',\n)",
+        "    't8030.c',\n    '/opt/wasm/lib/libtasn1_stub.c',\n)")
 # Patch: find_library('lzfse') doesn't pick up -L from c_args; use pkg-config dependency instead
 replace('meson.build',
         "  liblzfse = cc.find_library('lzfse', has_headers: ['lzfse.h'],\n                             required: get_option('lzfse'))",
