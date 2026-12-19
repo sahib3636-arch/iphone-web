@@ -127,7 +127,9 @@ download https://github.com/libpixman/pixman/archive/refs/heads/master.tar.gz pi
 tar xf pixman.tar.gz
 pushd pixman-master
 autoreconf -fiv
-emconfigure ./configure --host=wasm32-unknown-emscripten --prefix="$TARGET" --disable-shared --enable-static --disable-gtk --disable-libpng --disable-openmp --disable-arm-simd --disable-arm-neon --disable-vmx --disable-mmx --disable-sse2 --disable-ssse3 CFLAGS="-UHAVE_GCC_VECTOR_EXTENSIONS"
+# Patch: disable GCC vector extensions (NEON doesn't exist on wasm; config.h defines it, so -U doesn't work)
+sed -i 's/HAVE_GCC_VECTOR_EXTENSIONS/0/g' test/utils-prng.c test/utils-prng.h
+emconfigure ./configure --host=wasm32-unknown-emscripten --prefix="$TARGET" --disable-shared --enable-static --disable-gtk --disable-libpng --disable-openmp --disable-arm-simd --disable-arm-neon --disable-vmx --disable-mmx --disable-sse2 --disable-ssse3
 emmake make -j4 install
 popd
 
