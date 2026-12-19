@@ -96,7 +96,8 @@ for old,new in [(old16,new16),(old32,new32),(old64,new64),(oldsz,newsz),(old64b,
     if old in s: s = s.replace(old, new, 1)
 open(p,'w').write(s)
 "
-# Patch: frexp/frexpl checks fail on wasm (function exists but "works" check fails); skip the errors
+# Patch: frexp/frexpl/ldexpl checks fail on wasm (functions missing or "works" check fails);
+# skip errors and define missing _decl variables
 python3 -c "
 p = 'glib-2.75.0/glib/gnulib/meson.build'
 s = open(p).read()
@@ -106,8 +107,11 @@ s = s.replace(
 s = s.replace(
     \"error ('frexpl() is missing or broken beyond repair, and we have nothing to replace it with')\",
     'gl_cv_func_frexpl_works = true\n  gl_cv_func_frexpl_decl = false', 1)
+s = s.replace(
+    \"  gl_cv_func_ldexpl_works = false\nendif\",
+    '  gl_cv_func_ldexpl_works = false\n  gl_cv_func_ldexpl_decl = false\nendif', 1)
 open(p, 'w').write(s)
-print('Patched frexp/frexpl checks in gnulib meson.build')
+print('Patched frexp/frexpl/ldexpl checks in gnulib meson.build')
 "
 meson setup --reconfigure glib-build glib-2.75.0 --cross-file=/deps/cross.ini --prefix="$TARGET" --default-library=static --buildtype=release --force-fallback-for=pcre2,gvdb -Dselinux=disabled -Dxattr=false -Dlibmount=disabled -Dnls=disabled -Dtests=false -Dglib_assert=false -Dglib_checks=false
 sed -i -E '/#define HAVE_(CLOSE_RANGE|EPOLL_CREATE|KQUEUE|POSIX_SPAWN|FALLOCATE) 1/d' glib-build/config.h
