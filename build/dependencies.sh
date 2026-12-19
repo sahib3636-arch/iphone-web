@@ -150,7 +150,7 @@ s = open(p).read()
 if 'sys_errlist_stub' not in s:
     stubs = '''
 /* Stub for sys_errlist/sys_nerr which are glibc-only */
-const char *sys_errlist[] = { \"error 0\", \"error 1\", \"error 2\", \"error 3\" };
+char *sys_errlist[] = { (char *)\"error 0\", (char *)\"error 1\", (char *)\"error 2\", (char *)\"error 3\" };
 int sys_nerr = 4;
 '''
     # Insert after the includes
