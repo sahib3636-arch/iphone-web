@@ -130,6 +130,10 @@ replace('meson.build',
 replace('meson.build',
         "if liblzfse.found() and not cc.links('''",
         "if false and liblzfse.found() and not cc.links('''")
+# Patch: add -mwasm64 to emulator link args (libz.a is wasm64, link command defaults to -m32)
+replace('meson.build',
+        "emulator_link_args = []",
+        "emulator_link_args = ['-mwasm64']")
 replace('meson.build',
         "tasn1 = dependency('libtasn1',\n                   required: true,\n                   method: 'pkg-config')",
         "tasn1 = dependency('libtasn1',\n                   required: false,\n                   method: 'pkg-config')")
