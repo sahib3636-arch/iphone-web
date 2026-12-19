@@ -122,6 +122,10 @@ replace('hw/arm/apple-silicon/meson.build',
 replace('meson.build',
         "  liblzfse = cc.find_library('lzfse', has_headers: ['lzfse.h'],\n                             required: get_option('lzfse'))",
         "  liblzfse = dependency('lzfse', static: true, required: get_option('lzfse'))")
+# Patch: skip the lzfse link test (Emscripten static lib link test fails; library is valid)
+replace('meson.build',
+        "if liblzfse.found() and not cc.links('''",
+        "if false and liblzfse.found() and not cc.links('''")
 replace('hw/cxl/cxl-host-stubs.c', 'void cxl_fmws_link_targets(Error **errp) {};',
         'GSList *cxl_fmws_get_all_sorted(void) { return NULL; }\nvoid cxl_fmws_link_targets(Error **errp) {};')
 shutil.copyfile(project / 'build/browser-swap.c', source / 'ui/browser-swap.c')
