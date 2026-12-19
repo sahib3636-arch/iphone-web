@@ -160,7 +160,13 @@ except FileNotFoundError:
 "
 sed -i -E '/#define HAVE_(CLOSE_RANGE|EPOLL_CREATE|KQUEUE|POSIX_SPAWN|FALLOCATE) 1/d' glib-build/config.h
 # Patch: remove intmax_t/uintmax_t defines that conflict with system bits/alltypes.h
-sed -i -E '/#define (intmax_t|uintmax_t) /d' glib-build/config.h
+python3 -c "
+p = 'glib-build/config.h'
+s = open(p).read()
+lines = [l for l in s.split('\n') if '#define intmax_t' not in l and '#define uintmax_t' not in l]
+open(p, 'w').write('\n'.join(lines))
+print('Removed intmax_t/uintmax_t defines from config.h')
+"
 # Patch: make G_STATIC_ASSERT a no-op in gmacros.h (wasm64 size mismatches)
 sed -i 's/#define G_STATIC_ASSERT(expr) _Static_assert (expr, \"Expression evaluates to false\")/#define G_STATIC_ASSERT(expr)/' glib-2.75.0/glib/gmacros.h
 # Patch: GLIB_SIZEOF_SIZE_T is -1 (meson couldn't measure); set to 8 for wasm64
