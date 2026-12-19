@@ -192,11 +192,11 @@ typedef struct {
 
 extern const asn1_static_node img4_definitions_array[];
 
-int asn1_array2tree(const asn1_static_node array[], asn1_node **tree, char *error_description);
-int asn1_create_element(asn1_node *root, const char *name, asn1_node **element);
+int asn1_array2tree(const asn1_static_node array[], asn1_node *tree, char *error_description);
+int asn1_create_element(asn1_node root, const char *name, asn1_node **element);
 int asn1_der_decoding(asn1_node *element, const uint8_t *buf, uint32_t len, char *error_description);
 void asn1_delete_structure(asn1_node *element);
-int asn1_read_value(asn1_node element, const char *name, void *value, size_t *len);
+int asn1_read_value(asn1_node element, const char *name, void *value, int *len);
 
 #endif
 TASN1H
@@ -214,12 +214,12 @@ const asn1_static_node img4_definitions_array[] = {
     { NULL, 0, NULL }
 };
 
-int asn1_array2tree(const asn1_static_node array[], asn1_node **tree, char *error_description) {
+int asn1_array2tree(const asn1_static_node array[], asn1_node *tree, char *error_description) {
     if (error_description) strcpy(error_description, "libtasn1 stub: not available");
     return ASN1_MEM_ERROR;
 }
 
-int asn1_create_element(asn1_node *root, const char *name, asn1_node **element) {
+int asn1_create_element(asn1_node root, const char *name, asn1_node **element) {
     return ASN1_MEM_ERROR;
 }
 
@@ -232,7 +232,7 @@ void asn1_delete_structure(asn1_node *element) {
     /* no-op */
 }
 
-int asn1_read_value(asn1_node element, const char *name, void *value, size_t *len) {
+int asn1_read_value(asn1_node element, const char *name, void *value, int *len) {
     return ASN1_MEM_ERROR;
 }
 TASN1C
