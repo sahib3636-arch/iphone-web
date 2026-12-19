@@ -126,6 +126,9 @@ replace('meson.build',
 replace('meson.build',
         "if liblzfse.found() and not cc.links('''",
         "if false and liblzfse.found() and not cc.links('''")
+replace('meson.build',
+        "tasn1 = dependency('libtasn1',\n                   required: true,\n                   method: 'pkg-config')",
+        "tasn1 = dependency('libtasn1',\n                   required: false,\n                   method: 'pkg-config')")
 replace('hw/cxl/cxl-host-stubs.c', 'void cxl_fmws_link_targets(Error **errp) {};',
         'GSList *cxl_fmws_get_all_sorted(void) { return NULL; }\nvoid cxl_fmws_link_targets(Error **errp) {};')
 shutil.copyfile(project / 'build/browser-swap.c', source / 'ui/browser-swap.c')
