@@ -102,6 +102,8 @@ gl_isinfl (long double x)
   return isinf (x);
 }
 ISINFC
+# Patch: pcre2grep uses sys_errlist/sys_nerr (glibc-only); add stubs after meson downloads pcre2
+# (handled after meson setup below)
 # Patch: wasm64/wasm32-meson size mismatches; patch 16/32/64-bit int errors (meson uses newlines, not semicolons)
 python3 -c "
 p='glib-2.75.0/meson.build'
@@ -140,6 +142,22 @@ open(p, 'w').write(s)
 print('Patched frexp/frexpl/ldexpl checks in gnulib meson.build')
 "
 meson setup --reconfigure glib-build glib-2.75.0 --cross-file=/deps/cross.ini --prefix="$TARGET" --default-library=static --buildtype=release --force-fallback-for=pcre2,gvdb -Dselinux=disabled -Dxattr=false -Dlibmount=disabled -Dnls=disabled -Dtests=false -Dglib_assert=false -Dglib_checks=false
+# Patch: pcre2grep uses sys_errlist/sys_nerr (glibc-only); add stubs
+cat > glib-2.75.0/subprojects/pcre2-10.40/sys_errlist_stub.c << 'ERRSTUB'
+/* Stub for sys_errlist/sys_nerr which are glibc-only */
+const char *sys_errlist[] = { "error 0", "error 1", "error 2", "error 3" };
+int sys_nerr = 4;
+ERRSTUB
+python3 -c "
+p = 'glib-2.75.0/subprojects/pcre2-10.40/meson.build'
+try:
+    s = open(p).read()
+    s = s.replace(\"'src/pcre2grep.c'\", \"'src/pcre2grep.c', 'sys_errlist_stub.c'\", 1)
+    open(p, 'w').write(s)
+    print('Patched pcre2 meson.build with sys_errlist stub')
+except FileNotFoundError:
+    print('pcre2 meson.build not found at expected path')
+"
 sed -i -E '/#define HAVE_(CLOSE_RANGE|EPOLL_CREATE|KQUEUE|POSIX_SPAWN|FALLOCATE) 1/d' glib-build/config.h
 # Patch: remove intmax_t/uintmax_t defines that conflict with system bits/alltypes.h
 sed -i -E '/#define (intmax_t|uintmax_t) /d' glib-build/config.h
