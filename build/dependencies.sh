@@ -78,6 +78,30 @@ sed -i "s/error('Could not find res_query()')/network_args += ['-lresolv']/" gli
 sed -i "s/error('Could not find required includes for ARPA C_IN')/gnetworking_h_nameser_compat_include = ''/" glib-2.75.0/gio/meson.build
 # Patch: socket() not available on wasm; replace error with no-op comment
 sed -i "s/error('Could not find socket()')/# socket() not available on wasm/" glib-2.75.0/gio/meson.build
+# Patch: isinf.c is Visual Studio-only; replace with standard isinf()
+cat > glib-2.75.0/glib/gnulib/isinf.c << 'ISINFC'
+#include "config.h"
+#include <gnulib_math.h>
+#include <math.h>
+
+int
+gl_isinff (float x)
+{
+  return isinf (x);
+}
+
+int
+gl_isinfd (double x)
+{
+  return isinf (x);
+}
+
+int
+gl_isinfl (long double x)
+{
+  return isinf (x);
+}
+ISINFC
 # Patch: wasm64/wasm32-meson size mismatches; patch 16/32/64-bit int errors (meson uses newlines, not semicolons)
 python3 -c "
 p='glib-2.75.0/meson.build'
