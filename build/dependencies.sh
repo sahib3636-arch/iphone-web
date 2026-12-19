@@ -142,21 +142,28 @@ open(p, 'w').write(s)
 print('Patched frexp/frexpl/ldexpl checks in gnulib meson.build')
 "
 meson setup --reconfigure glib-build glib-2.75.0 --cross-file=/deps/cross.ini --prefix="$TARGET" --default-library=static --buildtype=release --force-fallback-for=pcre2,gvdb -Dselinux=disabled -Dxattr=false -Dlibmount=disabled -Dnls=disabled -Dtests=false -Dglib_assert=false -Dglib_checks=false
-# Patch: pcre2grep uses sys_errlist/sys_nerr (glibc-only); add stubs
-cat > glib-2.75.0/subprojects/pcre2-10.40/sys_errlist_stub.c << 'ERRSTUB'
-/* Stub for sys_errlist/sys_nerr which are glibc-only */
-const char *sys_errlist[] = { "error 0", "error 1", "error 2", "error 3" };
-int sys_nerr = 4;
-ERRSTUB
+# Patch: pcre2grep uses sys_errlist/sys_nerr (glibc-only); add stubs to pcre2grep.c directly
+# (patching meson.build would trigger ninja regen which overwrites config.h)
 python3 -c "
-p = 'glib-2.75.0/subprojects/pcre2-10.40/meson.build'
-try:
-    s = open(p).read()
-    s = s.replace(\"'src/pcre2grep.c'\", \"'src/pcre2grep.c', 'sys_errlist_stub.c'\", 1)
+p = 'glib-2.75.0/subprojects/pcre2-10.40/src/pcre2grep.c'
+s = open(p).read()
+if 'sys_errlist_stub' not in s:
+    stubs = '''
+/* Stub for sys_errlist/sys_nerr which are glibc-only */
+const char *sys_errlist[] = { \"error 0\", \"error 1\", \"error 2\", \"error 3\" };
+int sys_nerr = 4;
+'''
+    # Insert after the includes
+    marker = '#include \"pcre2grep.h\"'
+    if marker in s:
+        s = s.replace(marker, marker + '\n' + stubs, 1)
+    else:
+        # Insert at the top after the first comment block
+        s = stubs + '\n' + s
     open(p, 'w').write(s)
-    print('Patched pcre2 meson.build with sys_errlist stub')
-except FileNotFoundError:
-    print('pcre2 meson.build not found at expected path')
+    print('Patched pcre2grep.c with sys_errlist stubs')
+else:
+    print('pcre2grep.c already patched')
 "
 sed -i -E '/#define HAVE_(CLOSE_RANGE|EPOLL_CREATE|KQUEUE|POSIX_SPAWN|FALLOCATE) 1/d' glib-build/config.h
 # Patch: remove intmax_t/uintmax_t defines that conflict with system bits/alltypes.h
