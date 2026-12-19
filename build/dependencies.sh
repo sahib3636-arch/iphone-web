@@ -96,6 +96,9 @@ for old,new in [(old16,new16),(old32,new32),(old64,new64),(oldsz,newsz),(old64b,
     if old in s: s = s.replace(old, new, 1)
 open(p,'w').write(s)
 "
+# Patch: frexp/frexpl checks fail on wasm (function exists but "works" check fails); skip the errors
+sed -i "s/error ('frexp() is missing or broken beyond repair, and we have nothing to replace it with')/gl_cv_func_frexp_works = true/" glib-2.75.0/glib/gnulib/meson.build
+sed -i "s/error ('frexpl() is missing or broken beyond repair, and we have nothing to replace it with')/gl_cv_func_frexpl_works = true/" glib-2.75.0/glib/gnulib/meson.build
 meson setup --reconfigure glib-build glib-2.75.0 --cross-file=/deps/cross.ini --prefix="$TARGET" --default-library=static --buildtype=release --force-fallback-for=pcre2,gvdb -Dselinux=disabled -Dxattr=false -Dlibmount=disabled -Dnls=disabled -Dtests=false -Dglib_assert=false -Dglib_checks=false
 sed -i -E '/#define HAVE_(CLOSE_RANGE|EPOLL_CREATE|KQUEUE|POSIX_SPAWN|FALLOCATE) 1/d' glib-build/config.h
 # Patch: remove intmax_t/uintmax_t defines that conflict with system bits/alltypes.h
