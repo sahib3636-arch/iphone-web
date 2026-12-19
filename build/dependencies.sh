@@ -186,6 +186,23 @@ sed -i '/#define GSIZE_TO_LE/i #define GUINT8_TO_LE(v) (v)' glib-build/glib/glib
 echo '#define HAVE_PTHREAD_CONDATTR_SETCLOCK 1' >> glib-build/config.h
 # Patch: define HAVE_ALIGNED_ALLOC so gmem.c uses aligned_alloc (C11, available on Emscripten)
 echo '#define HAVE_ALIGNED_ALLOC 1' >> glib-build/config.h
+# Patch: glocalfile.c FILESYSTEM_USED block uses statfs_buffer without USE_STATFS/USE_STATVFS guard
+python3 -c "
+p = 'glib-2.75.0/gio/glocalfile.c'
+s = open(p).read()
+old = '''      g_file_info_set_attribute_uint64 (info, G_FILE_ATTRIBUTE_FILESYSTEM_USED, block_size * (statfs_buffer.f_blocks - statfs_buffer.f_bfree));
+#endif /* G_OS_WIN32 */'''
+new = '''#if defined(USE_STATFS) || defined(USE_STATVFS)
+      g_file_info_set_attribute_uint64 (info, G_FILE_ATTRIBUTE_FILESYSTEM_USED, block_size * (statfs_buffer.f_blocks - statfs_buffer.f_bfree));
+#endif
+#endif /* G_OS_WIN32 */'''
+if old in s:
+    s = s.replace(old, new, 1)
+    open(p, 'w').write(s)
+    print('Patched glocalfile.c FILESYSTEM_USED block with statfs guard')
+else:
+    print('glocalfile.c patch target not found')
+"
 # Patch: GSocketFamily enum values are all -1 on wasm (AF_INET/AF_INET6 undefined);
 # patch all gio .c files to use explicit integer case values
 for f in glib-2.75.0/gio/*.c; do
