@@ -148,7 +148,7 @@ emconfigure "$INFERNO_DIR/configure" \
     --enable-fdt \
     --disable-tools --disable-guest-agent --disable-werror --disable-stack-protector \
     --with-coroutine=wasm \
-    --extra-cflags='-O2 -pthread -matomics -mbulk-memory -DWASM_BIGINT -sMEMORY64=1 -Wno-error=incompatible-function-pointer-types -Wno-error=incompatible-pointer-types -I/opt/wasm/include -L/opt/wasm/lib' \
+    --extra-cflags='-O2 -pthread -matomics -mbulk-memory -m64 -DWASM_BIGINT -sMEMORY64=1 -Wno-error=incompatible-function-pointer-types -Wno-error=incompatible-pointer-types -I/opt/wasm/include -L/opt/wasm/lib' \
     --extra-ldflags='-Wl,-mwasm64 -L/opt/wasm/lib -sMEMORY64=1 -sWASM_BIGINT -sASYNCIFY=1 -sASYNCIFY_IMPORTS=ffi_call_js -sFORCE_FILESYSTEM=1 -sALLOW_TABLE_GROWTH=1 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=2097152 -sASYNCIFY_STACK_SIZE=1048576 -sPTHREAD_POOL_SIZE=8 -sEXPORT_ES6=1 -sMODULARIZE=1 -sEXPORT_NAME=createInferno -sENVIRONMENT=worker,node -sEXPORTED_RUNTIME_METHODS=FS,WORKERFS,callMain'
 
 # Patch: replace -m32 with -Wl,-mwasm64 in the ninja link command. Meson
