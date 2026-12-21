@@ -149,44 +149,47 @@ emconfigure "$INFERNO_DIR/configure" \
     --disable-tools --disable-guest-agent --disable-werror --disable-stack-protector \
     --with-coroutine=wasm \
     --extra-cflags='-O2 -pthread -matomics -mbulk-memory -DWASM_BIGINT -sMEMORY64=1 -Wno-error=incompatible-function-pointer-types -Wno-error=incompatible-pointer-types -I/opt/wasm/include -L/opt/wasm/lib' \
-    --extra-ldflags='-mwasm64 -L/opt/wasm/lib -sMEMORY64=1 -sWASM_BIGINT -sASYNCIFY=1 -sASYNCIFY_IMPORTS=ffi_call_js -sFORCE_FILESYSTEM=1 -sALLOW_TABLE_GROWTH=1 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=2097152 -sASYNCIFY_STACK_SIZE=1048576 -sPTHREAD_POOL_SIZE=8 -sEXPORT_ES6=1 -sMODULARIZE=1 -sEXPORT_NAME=createInferno -sENVIRONMENT=worker,node -sEXPORTED_RUNTIME_METHODS=FS,WORKERFS,callMain'
+    --extra-ldflags='-m64 -L/opt/wasm/lib -sMEMORY64=1 -sWASM_BIGINT -sASYNCIFY=1 -sASYNCIFY_IMPORTS=ffi_call_js -sFORCE_FILESYSTEM=1 -sALLOW_TABLE_GROWTH=1 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=2097152 -sASYNCIFY_STACK_SIZE=1048576 -sPTHREAD_POOL_SIZE=8 -sEXPORT_ES6=1 -sMODULARIZE=1 -sEXPORT_NAME=createInferno -sENVIRONMENT=worker,node -sEXPORTED_RUNTIME_METHODS=FS,WORKERFS,callMain'
 
-# Patch: ensure -mwasm64 is in the ninja link command but NOT in compile
-# commands. Meson generates build.ninja; we inject -mwasm64 into link
-# rules only (skip rules containing -c for compile). Also patch the
-# LDFLAGS variable if it contains the link flags.
+# Patch: replace -m32 with -m64 in the ninja link command. Meson generates
+# '-m32' (wasm32) in the link rule, which conflicts with wasm64-compiled
+# objects. emcc uses -m64 for wasm64 target, which properly sets the
+# wasm-ld target. Only patch link rules (skip -c compile rules).
 python3 -c "
 p = '$BUILD_DIR/build.ninja'
 s = open(p).read()
 lines = s.split('\n')
 patched = False
 
-# 1. Patch command = lines (both 'command = ' and 'command=')
+# 1. Patch command = lines: replace -m32 with -m64 in link commands
 for i, line in enumerate(lines):
     stripped = line.strip()
     if (stripped.startswith('command = ') or stripped.startswith('command=')) and 'emcc' in stripped:
-        if '-mwasm64' not in stripped and ' -c ' not in stripped:
-            lines[i] = line.replace('emcc ', 'emcc -mwasm64 ', 1)
-            print('Patched command:', lines[i][:200])
-            patched = True
+        if ' -c ' not in stripped:
+            new_line = line.replace('-m32', '-m64')
+            if new_line != line:
+                lines[i] = new_line
+                print('Patched command:', lines[i][:200])
+                patched = True
 
-# 2. Patch variable assignments containing link flags
+# 2. Patch variable assignments: replace -m32 with -m64
 for i, line in enumerate(lines):
     stripped = line.strip()
     if stripped.startswith('LDFLAGS') or stripped.startswith('c_link_args'):
-        if '-mwasm64' not in stripped:
-            lines[i] = line.rstrip() + ' -mwasm64'
+        new_line = line.replace('-m32', '-m64')
+        if new_line != line:
+            lines[i] = new_line
             print('Patched variable:', lines[i][:200])
             patched = True
 
 if patched:
     open(p, 'w').write('\n'.join(lines))
-    print('Patched build.ninja: injected -mwasm64 into link command(s)')
+    print('Patched build.ninja: replaced -m32 with -m64 in link command(s)')
 else:
-    print('WARNING: Could not find emcc link command in build.ninja')
+    print('WARNING: Could not find -m32 in link command in build.ninja')
     for line in lines:
-        if 'emcc' in line or 'LDFLAGS' in line:
-            print('  line:', line[:200])
+        if 'emcc' in line:
+            print('  emcc line:', line[:200])
 "
 
 # Build
