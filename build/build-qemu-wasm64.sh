@@ -151,8 +151,45 @@ emconfigure "$INFERNO_DIR/configure" \
     --extra-cflags='-O2 -pthread -matomics -mbulk-memory -DWASM_BIGINT -sMEMORY64=1 -Wno-error=incompatible-function-pointer-types -Wno-error=incompatible-pointer-types -I/opt/wasm/include -L/opt/wasm/lib' \
     --extra-ldflags='-mwasm64 -L/opt/wasm/lib -sMEMORY64=1 -sWASM_BIGINT -sASYNCIFY=1 -sASYNCIFY_IMPORTS=ffi_call_js -sFORCE_FILESYSTEM=1 -sALLOW_TABLE_GROWTH=1 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=2097152 -sASYNCIFY_STACK_SIZE=1048576 -sPTHREAD_POOL_SIZE=8 -sEXPORT_ES6=1 -sMODULARIZE=1 -sEXPORT_NAME=createInferno -sENVIRONMENT=worker,node -sEXPORTED_RUNTIME_METHODS=FS,WORKERFS,callMain'
 
+# Patch: ensure -mwasm64 is in the ninja link command but NOT in compile
+# commands. Meson generates build.ninja; we inject -mwasm64 into link
+# rules only (skip rules containing -c for compile). Also patch the
+# LDFLAGS variable if it contains the link flags.
+python3 -c "
+p = '$BUILD_DIR/build.ninja'
+s = open(p).read()
+lines = s.split('\n')
+patched = False
+
+# 1. Patch command = lines (both 'command = ' and 'command=')
+for i, line in enumerate(lines):
+    stripped = line.strip()
+    if (stripped.startswith('command = ') or stripped.startswith('command=')) and 'emcc' in stripped:
+        if '-mwasm64' not in stripped and ' -c ' not in stripped:
+            lines[i] = line.replace('emcc ', 'emcc -mwasm64 ', 1)
+            print('Patched command:', lines[i][:200])
+            patched = True
+
+# 2. Patch variable assignments containing link flags
+for i, line in enumerate(lines):
+    stripped = line.strip()
+    if stripped.startswith('LDFLAGS') or stripped.startswith('c_link_args'):
+        if '-mwasm64' not in stripped:
+            lines[i] = line.rstrip() + ' -mwasm64'
+            print('Patched variable:', lines[i][:200])
+            patched = True
+
+if patched:
+    open(p, 'w').write('\n'.join(lines))
+    print('Patched build.ninja: injected -mwasm64 into link command(s)')
+else:
+    print('WARNING: Could not find emcc link command in build.ninja')
+    for line in lines:
+        if 'emcc' in line or 'LDFLAGS' in line:
+            print('  line:', line[:200])
+"
+
 # Build
-export EMCC_LDFLAGS="-mwasm64"
 ninja -j4 qemu-system-aarch64.js
 
 # Copy output
