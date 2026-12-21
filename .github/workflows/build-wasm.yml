@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-wasm:
+  build-and-deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -32,7 +32,7 @@ jobs:
         with:
           python-version: '3.13'
 
-      - name: Build QEMU WASM (TCG JIT, best effort)
+      - name: Build QEMU WASM (TCG JIT, wasm64)
         run: |
           chmod +x build/build-qemu-wasm64.sh
           docker build \
@@ -47,38 +47,17 @@ jobs:
             bash build/build-qemu-wasm64.sh
         continue-on-error: true
 
-      - name: Upload TCG JIT WASM artifact
-        uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: qemu-wasm-tcg-jit
-          path: web/runtime/*
-          retention-days: 30
-
-  deploy:
-    needs: build-wasm
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Download TCG JIT WASM (if available, overrides committed TCI)
-        uses: actions/download-artifact@v4
-        with:
-          name: qemu-wasm-tcg-jit
-          path: web/runtime/
-        continue-on-error: true
-
       - name: Prepare deploy directory
         run: |
           mkdir -p _deploy
           cp -r web/* _deploy/
           mkdir -p _deploy/firmware
-          cp -r firmware/* _deploy/firmware/
+          cp -r firmware/* _deploy/firmware/ 2>/dev/null || true
+          echo "=== Deploy directory ==="
           ls -la _deploy/
+          echo "=== Runtime ==="
+          ls -la _deploy/runtime/
+          echo "=== Firmware ==="
           ls -la _deploy/firmware/
 
       - name: Ensure GitHub Pages is enabled
@@ -108,3 +87,11 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Upload artifact (for reference/debugging)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qemu-wasm-tcg-jit
+          path: web/runtime/*
+          retention-days: 30
