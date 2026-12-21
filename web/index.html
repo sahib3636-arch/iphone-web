@@ -48,7 +48,7 @@
             <span>↓</span> Auto-load
           </button>
         </div>
-        <p class="hint" id="firmware-hint">Select the Inferno disk set (.tar.zst). Files are extracted locally in your browser.</p>
+        <p class="hint" id="firmware-hint">Firmware pack (.tar.gz / .tar.zst) containing kernel, dtb, nvram. A system disk is required to reach the iOS home screen — use "Test Engine" to verify the runtime without firmware.</p>
         <div id="firmware-progress" class="progress-bar" hidden>
           <div class="progress-fill" id="progress-fill"></div>
           <span id="progress-text" class="progress-text"></span>
@@ -79,6 +79,10 @@
           <span>RAM swap to disk (OPFS)</span>
         </label>
       </div>
+
+      <button id="probe-btn" class="secondary-btn" style="margin-bottom: 8px;">
+        <span>⚙</span> Test Engine (no firmware)
+      </button>
 
       <button id="start-btn" class="primary-btn" disabled>
         <span class="play-icon">▶</span> Boot iPhone
