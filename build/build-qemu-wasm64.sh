@@ -151,6 +151,13 @@ emconfigure "$INFERNO_DIR/configure" \
     --extra-cflags='-O2 -pthread -matomics -mbulk-memory -m64 -DWASM_BIGINT -sMEMORY64=1 -Wno-error=incompatible-function-pointer-types -Wno-error=incompatible-pointer-types -I/opt/wasm/include -L/opt/wasm/lib' \
     --extra-ldflags='-m64 -Wl,-mwasm64 -L/opt/wasm/lib -sMEMORY64=1 -sWASM_BIGINT -sASYNCIFY=1 -sASYNCIFY_IMPORTS=ffi_call_js -sFORCE_FILESYSTEM=1 -sALLOW_TABLE_GROWTH=1 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=2097152 -sASYNCIFY_STACK_SIZE=1048576 -sPTHREAD_POOL_SIZE=8 -sEXPORT_ES6=1 -sMODULARIZE=1 -sEXPORT_NAME=createInferno -sENVIRONMENT=worker,node -sEXPORTED_RUNTIME_METHODS=FS,WORKERFS,callMain'
 
+# Patch img4.h: add include guard and make img4_definitions_array static
+# to avoid duplicate symbol at link time (header included in multiple TUs).
+sed -i '1i #ifndef IMG4_H\n#define IMG4_H' "$INFERNO_DIR/hw/arm/apple-silicon/img4.h"
+sed -i 's/^const asn1_static_node img4_definitions_array\[\]/static const asn1_static_node img4_definitions_array[]/' "$INFERNO_DIR/hw/arm/apple-silicon/img4.h"
+echo 'Patched img4.h: added include guard + static'
+echo '#endif /* IMG4_H */' >> "$INFERNO_DIR/hw/arm/apple-silicon/img4.h"
+
 # Patch build.ninja: ensure ALL emcc commands use wasm64.
 # - Compile commands: replace -m32 with -m64 (emcc compile flag for wasm64)
 # - Link commands: replace -m32 with -sMEMORY64=1 -Wl,-mwasm64
