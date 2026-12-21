@@ -60,6 +60,59 @@ function setFirmwareInfo(text) {
 function updateStartButton() {
   const ready = browserReady && runtimeAvailable && firmwareFiles && Object.keys(firmwareFiles).length > 0;
   $('start-btn').disabled = !ready;
+
+  // Show what's blocking the boot button
+  if (!browserReady && !runtimeAvailable) {
+    setFirmwareInfo('Waiting for browser and runtime…');
+  } else if (!runtimeAvailable) {
+    setFirmwareInfo('Runtime not available');
+  } else if (!browserReady) {
+    setFirmwareInfo('Browser not ready (needs SharedArrayBuffer)');
+  } else if (!firmwareFiles || Object.keys(firmwareFiles).length === 0) {
+    setFirmwareInfo('No firmware loaded — click "Load firmware" or "Auto-load"');
+  } else {
+    const validation = validateFirmware(firmwareFiles);
+    if (!validation.ok) {
+      setFirmwareInfo(validation.error);
+    }
+  }
+}
+
+// ===== Load firmware from URL =====
+async function loadFirmwareFromUrl() {
+  if (!firmwareUrl) {
+    setError('Auto-load URL not configured. Set firmwareUrl in config.js');
+    return;
+  }
+  setFirmwareInfo('Downloading firmware…');
+  setProgress(0, 'Downloading');
+  setError(null);
+  try {
+    let fileUrl = firmwareUrl;
+    const resp = await fetch(fileUrl);
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const contentType = resp.headers.get('content-type') || '';
+
+    // If the server returns HTML (directory listing), parse for firmware archives
+    if (contentType.includes('text/html')) {
+      const html = await resp.text();
+      const match = html.match(/href="([^"]+\.(?:tar\.zst|tar\.gz|tgz))"/);
+      if (!match) throw new Error('No firmware archive found in directory');
+      const base = firmwareUrl.endsWith('/') ? firmwareUrl : firmwareUrl + '/';
+      fileUrl = base + match[1];
+    }
+
+    const fileResp = await fetch(fileUrl);
+    if (!fileResp.ok) throw new Error('HTTP ' + fileResp.status);
+    const blob = await fileResp.blob();
+    const fileName = fileUrl.split('/').pop() || 'firmware.tar.gz';
+    const file = new File([blob], fileName, { type: 'application/octet-stream' });
+    extractorWorker.postMessage({ type: 'extract', file });
+  } catch (e) {
+    setFirmwareInfo('Auto-load failed');
+    setError(e.message);
+    setProgress(-1);
+  }
 }
 
 // ===== Browser capability check =====
@@ -349,42 +402,10 @@ function setupControls() {
     $('firmware-file').click();
   });
 
-  $('autoload-btn').addEventListener('click', async () => {
-    if (!firmwareUrl) {
-      setError('Auto-load URL not configured. Set firmwareUrl in config.js');
-      return;
-    }
-    setFirmwareInfo('Downloading firmware…');
-    setProgress(0, 'Downloading');
-    setError(null);
-    try {
-      // If the URL is a directory, try to list it and find the firmware archive
-      let fileUrl = firmwareUrl;
-      const resp = await fetch(firmwareUrl);
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      const contentType = resp.headers.get('content-type') || '';
+  $('autoload-btn').addEventListener('click', () => loadFirmwareFromUrl());
 
-      if (contentType.includes('text/html')) {
-        // It's a directory listing — parse for .tar.zst files
-        const html = await resp.text();
-        const match = html.match(/href="([^"]+\.tar\.zst)"/);
-        if (!match) throw new Error('No firmware archive found in directory');
-        // Build the full URL
-        const base = firmwareUrl.endsWith('/') ? firmwareUrl : firmwareUrl + '/';
-        fileUrl = base + match[1];
-      }
-
-      const fileResp = await fetch(fileUrl);
-      if (!fileResp.ok) throw new Error('HTTP ' + fileResp.status);
-      const blob = await fileResp.blob();
-      const file = new File([blob], 'firmware.tar.zst', { type: 'application/octet-stream' });
-      extractorWorker.postMessage({ type: 'extract', file });
-    } catch (e) {
-      setFirmwareInfo('Auto-load failed');
-      setError(e.message);
-      setProgress(-1);
-    }
-  });
+  // Expose for auto-load on init
+  window.__loadFirmware = loadFirmwareFromUrl;
 
   $('firmware-file').addEventListener('change', async event => {
     const file = event.target.files[0];
@@ -400,6 +421,13 @@ function setupControls() {
   $('stop-btn').addEventListener('click', () => {
     log('\n[Session stopped]\n');
     finishSession('stopped');
+  });
+
+  $('lock-btn').addEventListener('click', () => {
+    // Toggle pause/resume — acts as lock/wake
+    const paused = $('lock-btn').dataset.paused === '1';
+    worker?.postMessage({ type: 'pause', paused: !paused });
+    $('lock-btn').dataset.paused = String(!paused);
   });
 
   $('home-btn').addEventListener('click', () => {
@@ -475,6 +503,11 @@ async function init() {
       } else {
         badge.textContent = 'TCI Interpreter';
         badge.className = 'engine-badge tci';
+      }
+
+      // Auto-load firmware if URL is configured
+      if (firmwareUrl) {
+        loadFirmwareFromUrl();
       }
     }
 

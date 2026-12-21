@@ -1,6 +1,10 @@
 {
   "upstream": "ChefKissInc/Inferno",
   "commit": "cc4302a99167abec69b714cfd00c38caece7e7de",
+  "engine": "TCG JIT",
+  "cpu": "wasm64",
+  "target": "aarch64-softmmu",
+  "tcg": "tcg-jit",
   "files": {
     "probe.bin": {
       "bytes": 261,
@@ -15,12 +19,12 @@
       "sha256": "6a86e98f4530265034b442a5313e3895fd34e2fb6b470ed1f4ee74c2d53aaee6"
     },
     "qemu-system-aarch64.wasm": {
-      "bytes": 15889745,
-      "sha256": "f5ef81aae09ed66017b50b51a71635b372eb0b1d36b5940777991f17463dd2de"
+      "bytes": 16331603,
+      "sha256": "44054ce1226cb38c1d678614293c6529dbf0b5275b0e85cf484f3a9d617fe5c5"
     },
     "inferno.mjs": {
-      "bytes": 153916,
-      "sha256": "fcc9e5715eaa184d0d8ac8803fd86db76a39262f566cd53e9c3717b6f21c6fb4"
+      "bytes": 172639,
+      "sha256": "c2e0f9448b2ec2d09bb1a1fbca4d56a2f9a2f714022837ae020963d9546831c1"
     },
     "probe.elf": {
       "bytes": 4357,
