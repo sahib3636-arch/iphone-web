@@ -7,20 +7,36 @@
 #     decompresses LZFSE, outputs Mach-O kernelcache
 #   - ipsw extract --pattern 'DeviceTree' --remote <url> → downloads DeviceTree IM4P
 #   - ipsw img4 im4p extract <file> --output <out> → extracts decompressed payload
+#
+# IMPORTANT: This script produces a kernel-boot firmware pack (kernel + dtb + nvram
+# + trustcache). This allows the XNU kernel to boot and show serial console output.
+#
+# To reach the iOS home screen (SpringBoard), you need a SYSTEM DISK (root image)
+# created by running `idevicerestore --erase` against a QEMU-attached root disk.
+# That process must be done on a host machine (macOS/Linux) with the full Inferno
+# setup — it cannot be done in a browser. See: https://chefkiss.dev/guides/inferno/
+#
+# The disk is OPTIONAL for kernel-boot. The web emulator's "Test Engine" button
+# verifies the ARM64 runtime without any firmware at all.
 
 set -euo pipefail
 
 # --- Configuration ---
 DEVICE="${DEVICE:-iPhone12,1}"        # iPhone 11 (T8030)
-IOS_VERSION="${IOS_VERSION:-26.0.1}"  # iOS version
-OUTPUT="${OUTPUT:-firmware.tar.zst}"
+IOS_VERSION="${IOS_VERSION:-14.0}"    # Most-tested iOS version for Inferno
+IOS_BUILD="${IOS_BUILD:-18A5351d}"    # Build number for beta 5
+OUTPUT="${OUTPUT:-firmware.tar.gz}"
 WORKDIR="${WORKDIR:-$(mktemp -d)}"
 
 echo "=== iPhone · Web — Firmware Preparation ==="
-echo "Device: $DEVICE"
-echo "iOS:    $IOS_VERSION"
-echo "Output: $OUTPUT"
-echo "Work:   $WORKDIR"
+echo "Device:  $DEVICE"
+echo "iOS:     $IOS_VERSION ($IOS_BUILD)"
+echo "Output:  $OUTPUT"
+echo "Work:    $WORKDIR"
+echo
+echo "NOTE: This produces a kernel-boot firmware pack (no system disk)."
+echo "      Use 'Test Engine' to verify the runtime without firmware."
+echo "      For iOS home screen, a system disk is required (see header comment)."
 echo
 
 # --- Check prerequisites ---
@@ -38,6 +54,10 @@ mkdir -p "$WORKDIR"/{kernel,dt,package}
 # --- 1. Get the IPSW URL from Apple's CDN ---
 echo "[1/5] Resolving IPSW URL..."
 IPSW_URL=$(ipsw download ipsw --device "$DEVICE" --version "$IOS_VERSION" --urls 2>/dev/null | head -1)
+if [ -z "$IPSW_URL" ]; then
+    # Try with specific build
+    IPSW_URL=$(ipsw download ipsw --device "$DEVICE" --build "$IOS_BUILD" --urls 2>/dev/null | head -1)
+fi
 if [ -z "$IPSW_URL" ]; then
     echo "ERROR: Could not resolve IPSW URL for $DEVICE $IOS_VERSION"
     echo "Available versions:"
@@ -100,14 +120,18 @@ echo "  TrustCache: empty"
 echo
 echo "Packaging firmware..."
 cd "$WORKDIR/package"
-tar --zstd -cf "$OUTPUT" .
+tar --gzip -cf "$OUTPUT" .
 
 echo "  Firmware package: $(du -h "$OUTPUT" | cut -f1)"
 
 # Verify
 echo
 echo "=== Firmware contents ==="
-tar --zstd -tf "$OUTPUT"
+tar tzf "$OUTPUT"
 echo
 echo "=== Done ==="
 echo "Firmware ready at: $OUTPUT"
+echo
+echo "This pack contains: kernel, dtb, nvram, trustcache"
+echo "It will boot the XNU kernel to serial console."
+echo "For iOS home screen, you need a system disk (see prepare.sh header)."
