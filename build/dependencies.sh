@@ -189,8 +189,6 @@ typedef struct {
     const void *value;
 } asn1_static_node;
 
-extern const asn1_static_node img4_definitions_array[];
-
 int asn1_array2tree(const asn1_static_node array[], asn1_node *tree, char *error_description);
 int asn1_create_element(asn1_node root, const char *name, asn1_node *element);
 int asn1_der_decoding(asn1_node *element, const uint8_t *buf, uint32_t len, char *error_description);
@@ -209,11 +207,6 @@ cat > "$TARGET/lib/libtasn1_stub.c" << 'TASN1C'
 /* Stub libtasn1 implementations - IMG4 parsing not used, return errors */
 #include <libtasn1.h>
 #include <string.h>
-
-const asn1_static_node img4_definitions_array[] = {
-    { "Img4", 536872976, NULL },
-    { NULL, 0, NULL }
-};
 
 int asn1_array2tree(const asn1_static_node array[], asn1_node *tree, char *error_description) {
     if (error_description) strcpy(error_description, "libtasn1 stub: not available");
