@@ -1,12 +1,14 @@
 // iPhone · Web — configuration
 
 // Firmware roles required to boot iOS on Inferno
+// 'required' = must be present for the kernel to boot
+// disk is optional: kernel + dtb + nvram can boot to a serial console without a system disk
 export const firmwareRoles = [
   ['kernel',     'Kernel',       'Mach-O kernelcache',     true],
   ['dtb',        'DeviceTree',   'Device tree / IMG4',     true],
-  ['trustcache', 'TrustCache',   'Trust cache',            true],
-  ['disk',       'System Disk',  'Raw / QCOW2 system disk', true],
   ['nvram',      'NVRAM',        'CHRP NVRAM store',       true],
+  ['trustcache', 'TrustCache',   'Trust cache (can be empty)', false],
+  ['disk',       'System Disk',  'Raw / QCOW2 system disk', false],
 ];
 
 // Optional firmware
@@ -93,13 +95,13 @@ export function pointerPosition(rect, canvasWidth, canvasHeight, clientX, client
 }
 
 // Firmware auto-load URL (set to null to disable auto-download)
-// Relative path works on both local server (serve.py maps /firmware/) and GitHub Pages
-export const firmwareUrl = 'firmware/'; // Auto-loads first firmware file from firmware/
+// Use an explicit filename since GitHub Pages does not support directory listing.
+export const firmwareUrl = 'firmware/iphone-iPhone12,1-26.0.1.tar.gz';
 
 // Validate that all required firmware files are present
 export function validateFirmware(files) {
   const missing = firmwareRoles
-    .filter(([id, , , required]) => required && !files[id]?.size)
+    .filter(([id, , , required]) => required && !files[id])
     .map(([, name]) => name);
   if (missing.length) {
     return { ok: false, error: `Missing: ${missing.join(', ')}` };
