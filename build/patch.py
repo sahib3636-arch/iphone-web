@@ -140,10 +140,37 @@ replace('meson.build',
 replace('hw/cxl/cxl-host-stubs.c', 'void cxl_fmws_link_targets(Error **errp) {};',
         'GSList *cxl_fmws_get_all_sorted(void) { return NULL; }\nvoid cxl_fmws_link_targets(Error **errp) {};')
 # Patch: img4_definitions_array defined in img4.h causes duplicate symbol
-# when included by multiple translation units. Make it static.
+# when included by multiple translation units. Replace definition with
+# extern declaration in header, and create img4.c with the actual definition.
 replace('hw/arm/apple-silicon/img4.h',
-        'const asn1_static_node img4_definitions_array[]',
-        'static const asn1_static_node img4_definitions_array[]')
+        'const asn1_static_node img4_definitions_array[] = {\n  { "Img4", 536872976, NULL },\n  { NULL, 1073741836, NULL },\n  { "Img4Payload", 536870917, NULL },\n  { "magic", 1612709917, NULL },\n  { "4", 524298, "1"},\n  { "type", 1612709917, NULL },\n  { "4", 524298, "1"},\n  { "description", 1612709917, NULL },\n  { "128", 524298, "1"},\n  { "data", 1073741831, NULL },\n  { "extra", 1073758221, NULL },\n  { "payp", 16397, NULL },\n  { NULL, 0, NULL }\n};',
+        'extern const asn1_static_node img4_definitions_array[];')
+
+# Create img4.c with the actual definition
+img4_c = source / 'hw/arm/apple-silicon/img4.c'
+img4_c.write_text('''#include "img4.h"
+
+const asn1_static_node img4_definitions_array[] = {
+  { "Img4", 536872976, NULL },
+  { NULL, 1073741836, NULL },
+  { "Img4Payload", 536870917, NULL },
+  { "magic", 1612709917, NULL },
+  { "4", 524298, "1"},
+  { "type", 1612709917, NULL },
+  { "4", 524298, "1"},
+  { "description", 1612709917, NULL },
+  { "128", 524298, "1"},
+  { "data", 1073741831, NULL },
+  { "extra", 1073758221, NULL },
+  { "payp", 16397, NULL },
+  { NULL, 0, NULL }
+};
+''')
+
+# Add img4.c to apple-silicon sources in meson.build
+replace('hw/arm/apple-silicon/meson.build',
+        "'boot.c',",
+        "'boot.c',\n    'img4.c',")
 
 shutil.copyfile(project / 'build/browser-swap.c', source / 'ui/browser-swap.c')
 shutil.copyfile(project / 'build/browser-swap.h', source / 'include/system/browser-swap.h')
