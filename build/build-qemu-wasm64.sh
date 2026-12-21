@@ -151,29 +151,34 @@ emconfigure "$INFERNO_DIR/configure" \
     --extra-cflags='-O2 -pthread -matomics -mbulk-memory -m64 -DWASM_BIGINT -sMEMORY64=1 -Wno-error=incompatible-function-pointer-types -Wno-error=incompatible-pointer-types -I/opt/wasm/include -L/opt/wasm/lib' \
     --extra-ldflags='-Wl,-mwasm64 -L/opt/wasm/lib -sMEMORY64=1 -sWASM_BIGINT -sASYNCIFY=1 -sASYNCIFY_IMPORTS=ffi_call_js -sFORCE_FILESYSTEM=1 -sALLOW_TABLE_GROWTH=1 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=2097152 -sASYNCIFY_STACK_SIZE=1048576 -sPTHREAD_POOL_SIZE=8 -sEXPORT_ES6=1 -sMODULARIZE=1 -sEXPORT_NAME=createInferno -sENVIRONMENT=worker,node -sEXPORTED_RUNTIME_METHODS=FS,WORKERFS,callMain'
 
-# Patch: replace -m32 with -Wl,-mwasm64 in the ninja link command. Meson
-# generates '-m32' (wasm32) in the link rule, which conflicts with wasm64-
-# compiled objects. emcc's -m64 doesn't translate to -mwasm64 for wasm-ld
-# in this version, so we use -Wl,-mwasm64 to pass it directly to the linker.
-# Only patch link rules (skip -c compile rules).
+# Patch build.ninja: ensure ALL emcc commands (compile and link) use wasm64.
+# - Compile commands: replace -m32 with -m64 (emcc compile flag for wasm64)
+# - Link commands: replace -m32 with -Wl,-mwasm64 (pass -mwasm64 to wasm-ld)
 python3 -c "
 p = '$BUILD_DIR/build.ninja'
 s = open(p).read()
 lines = s.split('\n')
 patched = False
 
-# 1. Patch command = lines: replace -m32 with -Wl,-mwasm64 in link commands
 for i, line in enumerate(lines):
     stripped = line.strip()
     if (stripped.startswith('command = ') or stripped.startswith('command=')) and 'emcc' in stripped:
-        if ' -c ' not in stripped:
+        if ' -c ' in stripped:
+            # Compile command: replace -m32 with -m64
+            new_line = line.replace('-m32', '-m64')
+            if new_line != line:
+                lines[i] = new_line
+                print('Patched compile:', lines[i][:200])
+                patched = True
+        else:
+            # Link command: replace -m32 with -Wl,-mwasm64
             new_line = line.replace('-m32', '-Wl,-mwasm64')
             if new_line != line:
                 lines[i] = new_line
-                print('Patched command:', lines[i][:200])
+                print('Patched link:', lines[i][:200])
                 patched = True
 
-# 2. Patch variable assignments: replace -m32 with -Wl,-mwasm64
+# Also patch variable assignments
 for i, line in enumerate(lines):
     stripped = line.strip()
     if stripped.startswith('LDFLAGS') or stripped.startswith('c_link_args'):
@@ -185,9 +190,9 @@ for i, line in enumerate(lines):
 
 if patched:
     open(p, 'w').write('\n'.join(lines))
-    print('Patched build.ninja: replaced -m32 with -Wl,-mwasm64 in link command(s)')
+    print('Patched build.ninja: replaced -m32 in all emcc commands')
 else:
-    print('WARNING: Could not find -m32 in link command in build.ninja')
+    print('WARNING: Could not find -m32 in build.ninja')
     for line in lines:
         if 'emcc' in line:
             print('  emcc line:', line[:200])
