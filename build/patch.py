@@ -139,6 +139,12 @@ replace('meson.build',
         "tasn1 = dependency('libtasn1',\n                   required: false,\n                   method: 'pkg-config')")
 replace('hw/cxl/cxl-host-stubs.c', 'void cxl_fmws_link_targets(Error **errp) {};',
         'GSList *cxl_fmws_get_all_sorted(void) { return NULL; }\nvoid cxl_fmws_link_targets(Error **errp) {};')
+# Patch: img4_definitions_array defined in img4.h causes duplicate symbol
+# when included by multiple translation units. Make it static.
+replace('hw/arm/apple-silicon/img4.h',
+        'const asn1_static_node img4_definitions_array[]',
+        'static const asn1_static_node img4_definitions_array[]')
+
 shutil.copyfile(project / 'build/browser-swap.c', source / 'ui/browser-swap.c')
 shutil.copyfile(project / 'build/browser-swap.h', source / 'include/system/browser-swap.h')
 replace('ui/meson.build', "system_ss.add(files('browser-display.c'))", "system_ss.add(files('browser-display.c', 'browser-swap.c'))")
