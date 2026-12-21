@@ -139,54 +139,31 @@ replace('meson.build',
         "tasn1 = dependency('libtasn1',\n                   required: false,\n                   method: 'pkg-config')")
 replace('hw/cxl/cxl-host-stubs.c', 'void cxl_fmws_link_targets(Error **errp) {};',
         'GSList *cxl_fmws_get_all_sorted(void) { return NULL; }\nvoid cxl_fmws_link_targets(Error **errp) {};')
-# Patch: img4_definitions_array defined in img4.h causes duplicate symbol
-# when included by multiple translation units. Replace definition with
-# extern declaration in header, and create img4.c with the actual definition.
+# Patch: img4_definitions_array defined in img4.h (no include guard) causes
+# duplicate symbol when included by multiple translation units. Add include
+# guard and make the definition static so each TU gets its own copy.
 img4_header = source / 'hw/arm/apple-silicon/img4.h'
 img4_text = img4_header.read_text()
-if 'extern const asn1_static_node img4_definitions_array[];' not in img4_text:
-    old_def = 'const asn1_static_node img4_definitions_array[] = {\n  { "Img4", 536872976, NULL },\n  { NULL, 1073741836, NULL },\n  { "Img4Payload", 536870917, NULL },\n  { "magic", 1612709917, NULL },\n  { "4", 524298, "1"},\n  { "type", 1612709917, NULL },\n  { "4", 524298, "1"},\n  { "description", 1612709917, NULL },\n  { "128", 524298, "1"},\n  { "data", 1073741831, NULL },\n  { "extra", 1073758221, NULL },\n  { "payp", 16397, NULL },\n  { NULL, 0, NULL }\n};'
-    if old_def not in img4_text:
-        print(f"WARNING: img4.h definition not found. Content:\n{img4_text}")
-    else:
-        img4_header.write_text(img4_text.replace(old_def, 'extern const asn1_static_node img4_definitions_array[];', 1))
-        print('Patched img4.h: replaced definition with extern declaration')
+if '#ifndef IMG4_H' not in img4_text:
+    # Add include guard around entire content
+    guarded = f'#ifndef IMG4_H\n#define IMG4_H\n\n{img4_text}\n#endif /* IMG4_H */\n'
+    img4_header.write_text(guarded)
+    print('Patched img4.h: added include guard')
 else:
-    print('img4.h already patched (extern declaration present)')
+    print('img4.h already has include guard')
 
-# Create img4.c with the actual definition
-img4_c = source / 'hw/arm/apple-silicon/img4.c'
-img4_c.write_text('''#include "img4.h"
-
-const asn1_static_node img4_definitions_array[] = {
-  { "Img4", 536872976, NULL },
-  { NULL, 1073741836, NULL },
-  { "Img4Payload", 536870917, NULL },
-  { "magic", 1612709917, NULL },
-  { "4", 524298, "1"},
-  { "type", 1612709917, NULL },
-  { "4", 524298, "1"},
-  { "description", 1612709917, NULL },
-  { "128", 524298, "1"},
-  { "data", 1073741831, NULL },
-  { "extra", 1073758221, NULL },
-  { "payp", 16397, NULL },
-  { NULL, 0, NULL }
-};
-''')
-print('Created img4.c with img4_definitions_array definition')
-
-# Add img4.c to apple-silicon sources in meson.build
-mb = source / 'hw/arm/apple-silicon/meson.build'
-mb_text = mb.read_text()
-if "'img4.c'" not in mb_text:
-    if "'boot.c'," in mb_text:
-        mb.write_text(mb_text.replace("'boot.c',", "'boot.c',\n    'img4.c',", 1))
-        print('Patched meson.build: added img4.c to sources')
+# Make the definition static
+if 'static const asn1_static_node img4_definitions_array[]' not in img4_text:
+    img4_text2 = img4_header.read_text()
+    if 'const asn1_static_node img4_definitions_array[]' in img4_text2:
+        img4_header.write_text(img4_text2.replace(
+            'const asn1_static_node img4_definitions_array[]',
+            'static const asn1_static_node img4_definitions_array[]', 1))
+        print('Patched img4.h: made img4_definitions_array static')
     else:
-        print(f"WARNING: 'boot.c', not found in meson.build. Content:\n{mb_text}")
+        print('WARNING: img4_definitions_array definition not found in img4.h')
 else:
-    print('meson.build already has img4.c')
+    print('img4_definitions_array already static')
 
 shutil.copyfile(project / 'build/browser-swap.c', source / 'ui/browser-swap.c')
 shutil.copyfile(project / 'build/browser-swap.h', source / 'include/system/browser-swap.h')
