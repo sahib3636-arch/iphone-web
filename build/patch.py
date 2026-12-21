@@ -142,9 +142,17 @@ replace('hw/cxl/cxl-host-stubs.c', 'void cxl_fmws_link_targets(Error **errp) {};
 # Patch: img4_definitions_array defined in img4.h causes duplicate symbol
 # when included by multiple translation units. Replace definition with
 # extern declaration in header, and create img4.c with the actual definition.
-replace('hw/arm/apple-silicon/img4.h',
-        'const asn1_static_node img4_definitions_array[] = {\n  { "Img4", 536872976, NULL },\n  { NULL, 1073741836, NULL },\n  { "Img4Payload", 536870917, NULL },\n  { "magic", 1612709917, NULL },\n  { "4", 524298, "1"},\n  { "type", 1612709917, NULL },\n  { "4", 524298, "1"},\n  { "description", 1612709917, NULL },\n  { "128", 524298, "1"},\n  { "data", 1073741831, NULL },\n  { "extra", 1073758221, NULL },\n  { "payp", 16397, NULL },\n  { NULL, 0, NULL }\n};',
-        'extern const asn1_static_node img4_definitions_array[];')
+img4_header = source / 'hw/arm/apple-silicon/img4.h'
+img4_text = img4_header.read_text()
+if 'extern const asn1_static_node img4_definitions_array[];' not in img4_text:
+    old_def = 'const asn1_static_node img4_definitions_array[] = {\n  { "Img4", 536872976, NULL },\n  { NULL, 1073741836, NULL },\n  { "Img4Payload", 536870917, NULL },\n  { "magic", 1612709917, NULL },\n  { "4", 524298, "1"},\n  { "type", 1612709917, NULL },\n  { "4", 524298, "1"},\n  { "description", 1612709917, NULL },\n  { "128", 524298, "1"},\n  { "data", 1073741831, NULL },\n  { "extra", 1073758221, NULL },\n  { "payp", 16397, NULL },\n  { NULL, 0, NULL }\n};'
+    if old_def not in img4_text:
+        print(f"WARNING: img4.h definition not found. Content:\n{img4_text}")
+    else:
+        img4_header.write_text(img4_text.replace(old_def, 'extern const asn1_static_node img4_definitions_array[];', 1))
+        print('Patched img4.h: replaced definition with extern declaration')
+else:
+    print('img4.h already patched (extern declaration present)')
 
 # Create img4.c with the actual definition
 img4_c = source / 'hw/arm/apple-silicon/img4.c'
@@ -166,11 +174,19 @@ const asn1_static_node img4_definitions_array[] = {
   { NULL, 0, NULL }
 };
 ''')
+print('Created img4.c with img4_definitions_array definition')
 
 # Add img4.c to apple-silicon sources in meson.build
-replace('hw/arm/apple-silicon/meson.build',
-        "'boot.c',",
-        "'boot.c',\n    'img4.c',")
+mb = source / 'hw/arm/apple-silicon/meson.build'
+mb_text = mb.read_text()
+if "'img4.c'" not in mb_text:
+    if "'boot.c'," in mb_text:
+        mb.write_text(mb_text.replace("'boot.c',", "'boot.c',\n    'img4.c',", 1))
+        print('Patched meson.build: added img4.c to sources')
+    else:
+        print(f"WARNING: 'boot.c', not found in meson.build. Content:\n{mb_text}")
+else:
+    print('meson.build already has img4.c')
 
 shutil.copyfile(project / 'build/browser-swap.c', source / 'ui/browser-swap.c')
 shutil.copyfile(project / 'build/browser-swap.h', source / 'include/system/browser-swap.h')
