@@ -151,11 +151,11 @@ emconfigure "$INFERNO_DIR/configure" \
     --extra-cflags='-O2 -pthread -matomics -mbulk-memory -m64 -DWASM_BIGINT -sMEMORY64=1 -Wno-error=incompatible-function-pointer-types -Wno-error=incompatible-pointer-types -I/opt/wasm/include -L/opt/wasm/lib' \
     --extra-ldflags='-m64 -Wl,-mwasm64 -L/opt/wasm/lib -sMEMORY64=1 -sWASM_BIGINT -sASYNCIFY=1 -sASYNCIFY_IMPORTS=ffi_call_js -sFORCE_FILESYSTEM=1 -sALLOW_TABLE_GROWTH=1 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=2097152 -sASYNCIFY_STACK_SIZE=1048576 -sPTHREAD_POOL_SIZE=8 -sEXPORT_ES6=1 -sMODULARIZE=1 -sEXPORT_NAME=createInferno -sENVIRONMENT=worker,node -sEXPORTED_RUNTIME_METHODS=FS,WORKERFS,callMain'
 
-# Patch build.ninja: ensure ALL emcc commands (compile and link) use wasm64.
+# Patch build.ninja: ensure ALL emcc commands use wasm64.
 # - Compile commands: replace -m32 with -m64 (emcc compile flag for wasm64)
-# - Link commands: add -m64 (so emcc picks wasm64 system objects like
-#   crtbegin.o from wasm64-emscripten dir) AND replace -m32 with
-#   -Wl,-mwasm64 (pass -mwasm64 to wasm-ld for wasm64 linking)
+# - Link commands: replace -m32 with -sMEMORY64=1 -Wl,-mwasm64
+#   -sMEMORY64=1 tells emcc to use wasm64 system objects (crtbegin.o etc.)
+#   -Wl,-mwasm64 passes -mwasm64 to wasm-ld for wasm64 linking
 python3 -c "
 p = '$BUILD_DIR/build.ninja'
 s = open(p).read()
@@ -173,10 +173,8 @@ for i, line in enumerate(lines):
                 print('Patched compile:', lines[i][:200])
                 patched = True
         else:
-            # Link command: replace -m32 with -m64 -Wl,-mwasm64
-            # -m64 tells emcc to use wasm64 system objects
-            # -Wl,-mwasm64 passes -mwasm64 to wasm-ld
-            new_line = line.replace('-m32', '-m64 -Wl,-mwasm64')
+            # Link command: replace -m32 with -sMEMORY64=1 -Wl,-mwasm64
+            new_line = line.replace('-m32', '-sMEMORY64=1 -Wl,-mwasm64')
             if new_line != line:
                 lines[i] = new_line
                 print('Patched link:', lines[i][:200])
@@ -186,7 +184,7 @@ for i, line in enumerate(lines):
 for i, line in enumerate(lines):
     stripped = line.strip()
     if stripped.startswith('LDFLAGS') or stripped.startswith('c_link_args'):
-        new_line = line.replace('-m32', '-m64 -Wl,-mwasm64')
+        new_line = line.replace('-m32', '-sMEMORY64=1 -Wl,-mwasm64')
         if new_line != line:
             lines[i] = new_line
             print('Patched variable:', lines[i][:200])
