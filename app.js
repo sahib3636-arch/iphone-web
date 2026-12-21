@@ -199,6 +199,42 @@ function setupFirmwareExtractor() {
   };
 }
 
+// ===== Probe / Self-test =====
+async function startProbe() {
+  if (!browserReady || !runtimeAvailable) {
+    setError('Browser or runtime not ready.');
+    return;
+  }
+
+  setError(null);
+  $('setup-screen').hidden = true;
+  $('device-screen').hidden = false;
+  $('console-panel').hidden = false;
+
+  mode = 'probe';
+  active = true;
+  frameCount = 0;
+  $('boot-spinner').style.display = 'block';
+  setBootStatus('Running ARM64 self-test…');
+  $('phone-overlay').classList.remove('hidden');
+
+  worker = new Worker(new URL('./emulator-worker.js', import.meta.url), { type: 'module' });
+
+  worker.onerror = event => {
+    event.preventDefault();
+    log('[ERROR] Worker error: ' + (event.message || 'unknown') + '\n');
+    setBootStatus('Probe failed');
+  };
+
+  worker.onmessage = ({ data }) => handleWorkerMessage(data);
+
+  worker.postMessage({
+    type: 'start',
+    mode: 'probe',
+    config: { swap: false },
+  });
+}
+
 // ===== Boot =====
 async function startBoot() {
   if (!browserReady || !runtimeAvailable) return;
@@ -266,6 +302,17 @@ function handleWorkerMessage(data) {
   switch (data.type) {
     case 'serial':
       log(data.text);
+      // Check for probe success
+      if (mode === 'probe') {
+        if (data.text.includes('INFERNO_WASM_ARM64_OK') || data.text.includes('ARM64_HIGH_ADDRESS_OK')) {
+          setBootStatus('✓ ARM64 self-test passed!');
+          log('\n[SUCCESS] ARM64 engine verified — runtime is working.\n');
+        }
+        if (data.text.includes('panic') || data.text.includes('error') || data.text.includes('fatal')) {
+          setBootStatus('Probe error — see console');
+        }
+        return;
+      }
       // Check for iOS boot indicators
       if (data.text.includes('Inferno') || data.text.includes('qemu') || data.text.includes('boot')) {
         setBootStatus('Booting…');
@@ -286,12 +333,20 @@ function handleWorkerMessage(data) {
     case 'runtime-ready':
       runtimeReady = true;
       clearTimeout(bootTimeout);
-      setBootStatus('Runtime started — waiting for iOS…');
+      if (mode === 'probe') {
+        setBootStatus('Engine running — checking ARM64…');
+      } else {
+        setBootStatus('Runtime started — waiting for iOS…');
+      }
       log('[runtime] Inferno engine ready\n');
       break;
 
     case 'display-ready':
-      setBootStatus('Display active — waiting for frames…');
+      if (mode === 'probe') {
+        setBootStatus('Display active — checking ARM64…');
+      } else {
+        setBootStatus('Display active — waiting for frames…');
+      }
       break;
 
     case 'frame':
@@ -347,7 +402,11 @@ function finishSession(state = '') {
   $('setup-screen').hidden = false;
   $('device-screen').hidden = true;
   $('boot-spinner').style.display = 'block';
-  setBootStatus('Booting iOS…');
+  if (mode === 'probe') {
+    setBootStatus('Test Engine');
+  } else {
+    setBootStatus('Booting iOS…');
+  }
   $('phone-overlay').classList.remove('hidden');
 
   if (state === 'failed') {
@@ -397,6 +456,8 @@ function setupPointerInput() {
 // ===== Controls =====
 function setupControls() {
   $('start-btn').addEventListener('click', startBoot);
+
+  $('probe-btn').addEventListener('click', startProbe);
 
   $('firmware-btn').addEventListener('click', () => {
     $('firmware-file').click();
