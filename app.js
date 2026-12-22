@@ -173,9 +173,15 @@ async function checkRuntime() {
 
 // ===== Firmware extraction =====
 function setupFirmwareExtractor() {
-  extractorWorker = new Worker(new URL('./firmware-extractor.js', import.meta.url), { type: 'module' });
+    extractorWorker = new Worker(new URL('./firmware-extractor.js', import.meta.url));
 
-  extractorWorker.onmessage = ({ data }) => {
+    extractorWorker.onerror = (event) => {
+      setFirmwareInfo('Extractor worker error');
+      setError('Extractor: ' + (event.message || 'unknown error'));
+      setProgress(-1);
+    };
+
+    extractorWorker.onmessage = ({ data }) => {
     if (data.type === 'progress') {
       const phaseLabels = {
         reading: 'Reading file…',
@@ -227,15 +233,21 @@ async function startProbe() {
   setBootStatus('Running ARM64 self-test…');
   $('phone-overlay').classList.remove('hidden');
 
+  log('=== Engine Self-Test Started ===\n');
+  log('[runtime] Starting emulator worker (probe mode, no firmware)…\n');
+
   worker = new Worker(new URL('./emulator-worker.js', import.meta.url), { type: 'module' });
 
   worker.onerror = event => {
     event.preventDefault();
     log('[ERROR] Worker error: ' + (event.message || 'unknown') + '\n');
-    setBootStatus('Probe failed');
+    log('[ERROR] Filename: ' + (event.filename || '?') + ' Line: ' + (event.lineno || '?') + '\n');
+    setBootStatus('Probe failed — worker error');
   };
 
   worker.onmessage = ({ data }) => handleWorkerMessage(data);
+
+  log('[runtime] Posting start message to worker (probe mode)…\n');
 
   worker.postMessage({
     type: 'start',
@@ -278,26 +290,45 @@ async function startBoot() {
   setBootStatus('Booting iOS…');
   $('phone-overlay').classList.remove('hidden');
 
+  // Clear and initialize console with diagnostics
+  log('=== Boot Session Started ===\n');
+  log(`[config] machine=${config.machine} memory=${config.memory}MB swap=${config.swap}\n`);
+  log(`[firmware] ${Object.keys(firmwareFiles).length} files loaded\n`);
+  for (const [role, file] of Object.entries(firmwareFiles)) {
+    log(`  - ${role}: ${file.size} bytes\n`);
+  }
+  log('[runtime] Starting emulator worker…\n');
+
   // Start emulator worker
   worker = new Worker(new URL('./emulator-worker.js', import.meta.url), { type: 'module' });
 
   worker.onerror = event => {
     event.preventDefault();
     log('[ERROR] Worker error: ' + (event.message || 'unknown') + '\n');
-    setBootStatus('Boot failed');
+    log('[ERROR] Filename: ' + (event.filename || '?') + ' Line: ' + (event.lineno || '?') + '\n');
+    setBootStatus('Boot failed — worker error');
   };
 
   worker.onmessage = ({ data }) => {
     handleWorkerMessage(data);
   };
 
-  // 180-second timeout for boot
+  // 30-second diagnostic check + 180-second timeout for boot
   bootTimeout = setTimeout(() => {
     if (active && !runtimeReady) {
-      setBootStatus('Boot taking longer than expected…');
-      log('[WARN] 180s elapsed, still waiting for runtime\n');
+      setBootStatus('Loading runtime (WASM is large, may take a while)…');
+      log('[INFO] 30s elapsed, still loading WASM runtime (16MB module, normal on first load)\n');
     }
-  }, 180000);
+  }, 30000);
+
+  setTimeout(() => {
+    if (active && !runtimeReady) {
+      setBootStatus('Boot taking longer than expected…');
+      log('[WARN] 120s elapsed, still waiting for runtime. Check console for errors.\n');
+    }
+  }, 120000);
+
+  log('[runtime] Posting start message to worker…\n');
 
   worker.postMessage({
     type: 'start',
