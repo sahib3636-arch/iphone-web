@@ -606,41 +606,52 @@ function setupControls() {
 
   $('firmware-file').addEventListener('change', async event => {
     const file = event.target.files[0];
-    diag('file-picker: file selected, name=' + (file?.name || 'none') + ' size=' + (file?.size || 0) + ' type=' + (file?.type || 'none'));
     if (!file) return;
+
+    // CRITICAL: Do NOT access file.size, file.name, or file.type before reading!
+    // On Chrome/Android, accessing .size on a SAF-backed File makes the reference
+    // go stale, causing NotReadableError. Read the file IMMEDIATELY, then access properties.
 
     setFirmwareInfo('Extracting…');
     setProgress(0, 'Starting');
     setError(null);
+    diag('file-picker: file selected, reading immediately (no property access before read)');
 
     try {
-      // Read file using FileReader (primary) — more reliable on Chrome/Android
-      // where file.arrayBuffer() throws NotReadableError on large files
-      diag('file-picker: reading file via FileReader.readAsArrayBuffer');
-      const arrayBuffer = await new Promise((resolve, reject) => {
-        const fr = new FileReader();
-        fr.onload = () => {
-          diag('file-picker: FileReader onload fired, result type=' + typeof fr.result);
-          resolve(fr.result);
-        };
-        fr.onerror = () => {
-          diag('file-picker: FileReader onerror: ' + (fr.error?.name || '?') + ' ' + (fr.error?.message || 'unknown'));
-          reject(new Error('FileReader: ' + (fr.error?.name || 'error') + ' ' + (fr.error?.message || 'unknown')));
-        };
-        fr.onabort = () => {
-          diag('file-picker: FileReader onabort');
-          reject(new Error('FileReader aborted'));
-        };
-        try {
+      let arrayBuffer;
+
+      // Method 1: FileReader.readAsArrayBuffer — most compatible
+      diag('file-picker: trying FileReader.readAsArrayBuffer');
+      try {
+        arrayBuffer = await new Promise((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(fr.result);
+          fr.onerror = () => reject(fr.error || new Error('FileReader error'));
           fr.readAsArrayBuffer(file);
-          diag('file-picker: FileReader.readAsArrayBuffer() called');
-        } catch (e) {
-          diag('file-picker: FileReader.readAsArrayBuffer() threw → ' + e.message);
-          reject(e);
+        });
+        diag('file-picker: FileReader succeeded, size=' + arrayBuffer.byteLength + ' bytes');
+      } catch (e1) {
+        diag('file-picker: FileReader failed → ' + e1.name + ': ' + e1.message);
+
+        // Method 2: Response(file).arrayBuffer() — different internal path, avoids SAF bug
+        diag('file-picker: trying Response(file).arrayBuffer() fallback');
+        try {
+          const resp = new Response(file);
+          arrayBuffer = await resp.arrayBuffer();
+          diag('file-picker: Response(file) succeeded, size=' + arrayBuffer.byteLength + ' bytes');
+        } catch (e2) {
+          diag('file-picker: Response(file) failed → ' + e2.name + ': ' + e2.message);
+
+          // Method 3: file.arrayBuffer() — last resort
+          diag('file-picker: trying file.arrayBuffer() fallback');
+          arrayBuffer = await file.arrayBuffer();
+          diag('file-picker: file.arrayBuffer() succeeded, size=' + arrayBuffer.byteLength + ' bytes');
         }
-      });
-      diag('file-picker: FileReader succeeded, size=' + arrayBuffer.byteLength + ' bytes');
-      const fileName = file.name;
+      }
+
+      // NOW safe to access file properties (file data is already read into memory)
+      const fileName = file.name || 'firmware.tar.gz';
+      diag('file-picker: file name=' + fileName);
 
       diag('file-picker: extractorWorker exists=' + !!extractorWorker);
       if (!extractorWorker) {
@@ -657,8 +668,8 @@ function setupControls() {
       );
       diag('file-picker: postMessage sent, waiting for response');
     } catch (e) {
-      diag('file-picker: ERROR → ' + e.message);
-      diag('file-picker: error name=' + e.name + ' stack=' + (e.stack || 'none').split('\n').slice(0, 3).join(' | '));
+      diag('file-picker: ERROR → ' + e.name + ': ' + e.message);
+      diag('file-picker: stack=' + (e.stack || 'none').split('\n').slice(0, 3).join(' | '));
       setFirmwareInfo('Failed to read file');
       setError('Could not read file: ' + e.message);
       setProgress(-1);
