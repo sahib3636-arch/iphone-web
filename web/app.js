@@ -19,6 +19,24 @@ const log = text => {
   el.scrollTop = el.scrollHeight;
 };
 
+// ===== Diagnostics =====
+const diagEl = () => $('diag-output');
+function diag(msg) {
+  const ts = new Date().toLocaleTimeString('en-US', { hour12: false });
+  const ms = String(Date.now() % 1000).padStart(3, '0');
+  const line = `[${ts}.${ms}] ${msg}`;
+  // Show in console
+  log('[DIAG] ' + msg + '\n');
+  // Show in diagnostics panel if available
+  const el = diagEl();
+  if (el) {
+    el.textContent += line + '\n';
+    el.scrollTop = el.scrollHeight;
+  }
+  // Also console.log for browser dev tools
+  console.log('[DIAG]', msg);
+}
+
 function setError(message) {
   const el = $('error-msg');
   if (message) { el.textContent = message; el.hidden = false; }
@@ -80,42 +98,60 @@ function updateStartButton() {
 
 // ===== Load firmware from URL =====
 async function loadFirmwareFromUrl() {
+  diag('loadFirmwareFromUrl: starting');
   if (!firmwareUrl) {
     setError('Auto-load URL not configured. Set firmwareUrl in config.js');
+    diag('loadFirmwareFromUrl: no firmwareUrl configured');
     return;
   }
   setFirmwareInfo('Downloading firmware…');
   setProgress(0, 'Downloading');
   setError(null);
+  diag('loadFirmwareFromUrl: fetching ' + firmwareUrl);
+
   try {
     let fileUrl = firmwareUrl;
+    diag('loadFirmwareFromUrl: fetch #1 → ' + fileUrl);
     const resp = await fetch(fileUrl);
+    diag('loadFirmwareFromUrl: fetch #1 status=' + resp.status + ' content-type=' + (resp.headers.get('content-type') || 'none'));
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const contentType = resp.headers.get('content-type') || '';
 
     // If the server returns HTML (directory listing), parse for firmware archives
     if (contentType.includes('text/html')) {
+      diag('loadFirmwareFromUrl: got HTML, parsing directory listing');
       const html = await resp.text();
       const match = html.match(/href="([^"]+\.(?:tar\.zst|tar\.gz|tgz))"/);
       if (!match) throw new Error('No firmware archive found in directory');
       const base = firmwareUrl.endsWith('/') ? firmwareUrl : firmwareUrl + '/';
       fileUrl = base + match[1];
+      diag('loadFirmwareFromUrl: found firmware file: ' + fileUrl);
     }
 
+    diag('loadFirmwareFromUrl: fetch #2 → ' + fileUrl);
     const fileResp = await fetch(fileUrl);
+    diag('loadFirmwareFromUrl: fetch #2 status=' + fileResp.status);
     if (!fileResp.ok) throw new Error('HTTP ' + fileResp.status);
     const fileName = fileUrl.split('/').pop() || 'firmware.tar.gz';
 
-    // Read ArrayBuffer directly — avoids File/Blob structured-clone issues
-    // (NotReadableError on large files posted to workers)
+    diag('loadFirmwareFromUrl: reading ArrayBuffer (' + fileName + ')');
     const arrayBuffer = await fileResp.arrayBuffer();
+    diag('loadFirmwareFromUrl: ArrayBuffer ready, size=' + arrayBuffer.byteLength + ' bytes');
+
+    diag('loadFirmwareFromUrl: extractorWorker exists=' + !!extractorWorker);
+    if (!extractorWorker) {
+      throw new Error('Extractor worker not initialized');
+    }
 
     // Transfer the ArrayBuffer (zero-copy) to the extractor worker
+    diag('loadFirmwareFromUrl: transferring ArrayBuffer to extractor worker');
     extractorWorker.postMessage(
       { type: 'extract', data: arrayBuffer, fileName },
       [arrayBuffer]
     );
+    diag('loadFirmwareFromUrl: postMessage sent, waiting for extractor response');
   } catch (e) {
+    diag('loadFirmwareFromUrl: ERROR → ' + e.message);
     setFirmwareInfo('Auto-load failed');
     setError(e.message);
     setProgress(-1);
@@ -124,6 +160,7 @@ async function loadFirmwareFromUrl() {
 
 // ===== Browser capability check =====
 async function checkBrowser() {
+  diag('checkBrowser: checking WASM=' + (typeof WebAssembly === 'object'));
   const checks = [];
 
   // WebAssembly
@@ -134,20 +171,25 @@ async function checkBrowser() {
   let hasSAB = false;
   let hasCOI = false;
   try {
+    diag('checkBrowser: ensuring cross-origin isolation…');
     if (!await ensureIsolation()) {
+      diag('checkBrowser: isolation returned false (page will reload)');
       setError('Cross-origin isolation failed. Reload the page.');
       return false;
     }
     hasSAB = typeof SharedArrayBuffer !== 'undefined';
     hasCOI = self.crossOriginIsolated;
+    diag('checkBrowser: SharedArrayBuffer=' + hasSAB + ' crossOriginIsolated=' + hasCOI);
     checks.push(hasSAB);
     checks.push(hasCOI);
   } catch (e) {
+    diag('checkBrowser: isolation error → ' + e.message);
     setError('Isolation error: ' + e.message);
     return false;
   }
 
   browserReady = checks.every(Boolean);
+  diag('checkBrowser: all checks=' + JSON.stringify(checks) + ' browserReady=' + browserReady);
   if (browserReady) {
     setStatus('Browser ready', true);
   } else {
@@ -161,15 +203,20 @@ async function checkBrowser() {
 // ===== Check runtime availability =====
 let engineType = 'TCI';
 async function checkRuntime() {
+  diag('checkRuntime: fetching manifest.json');
   try {
     const resp = await fetch(new URL('./runtime/manifest.json', import.meta.url));
+    diag('checkRuntime: manifest HTTP ' + resp.status);
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const manifest = await resp.json();
     runtimeAvailable = !!(manifest.files?.['inferno.mjs'] && manifest.files?.['qemu-system-aarch64.wasm']);
+    diag('checkRuntime: inferno.mjs=' + !!manifest.files?.['inferno.mjs'] + ' wasm=' + !!manifest.files?.['qemu-system-aarch64.wasm']);
     // Detect engine type: TCG JIT (wasm64) or TCI (wasm32 interpreter)
     // The manifest may include an "engine" field, or we infer from build config
     engineType = manifest.engine || (manifest.cpu === 'wasm64' ? 'TCG JIT' : 'TCI');
-  } catch {
+    diag('checkRuntime: engineType=' + engineType);
+  } catch (e) {
+    diag('checkRuntime: fetch error → ' + e.message);
     runtimeAvailable = false;
   }
   if (!runtimeAvailable) {
@@ -180,34 +227,65 @@ async function checkRuntime() {
 
 // ===== Firmware extraction =====
 function setupFirmwareExtractor() {
+    diag('setupFirmwareExtractor: creating classic worker');
     extractorWorker = new Worker(new URL('./firmware-extractor.js', import.meta.url));
+    diag('setupFirmwareExtractor: worker created');
 
     extractorWorker.onerror = (event) => {
+      diag('extractorWorker.onerror: ' + (event.message || 'unknown') + ' (line ' + (event.lineno || '?') + ')');
       setFirmwareInfo('Extractor worker error');
       setError('Extractor: ' + (event.message || 'unknown error'));
       setProgress(-1);
     };
 
-    extractorWorker.onmessage = ({ data }) => {
-    if (data.type === 'progress') {
-      const phaseLabels = {
-        reading: 'Reading file…',
-        decompressing: 'Decompressing…',
-        decompressed: 'Decompressed',
-        parsing: 'Extracting files…',
-        mapping: 'Mapping roles…',
-        packaging: 'Packaging…',
-        done: 'Done',
-      };
-      setProgress(data.percent, phaseLabels[data.phase] || data.phase + '…');
-    } else if (data.type === 'done') {
-      firmwareFiles = data.files;
-      const names = data.names || Object.keys(data.files);
-      const sizes = names.map(n => `${n}(${(firmwareFiles[n].size / 1024 / 1024).toFixed(1)}MB)`).join(', ');
-      setFirmwareInfo(`${names.length} files: ${sizes}`);
+    extractorWorker.onmessageerror = (event) => {
+      diag('extractorWorker.onmessageerror: message could not be deserialized');
+      setFirmwareInfo('Extractor message error');
+      setError('Extractor: message deserialization failed');
       setProgress(-1);
-      setError(null);
-      updateStartButton();
+    };
+
+    // Extraction timeout watchdog
+    let extractTimeout;
+    const startExtractWatchdog = () => {
+      clearTimeout(extractTimeout);
+      extractTimeout = setTimeout(() => {
+        diag('WARNING: 15s elapsed with no extraction activity — worker may be hung');
+        setFirmwareInfo('Extraction taking long… (check diagnostics)');
+      }, 15000);
+    };
+    const clearExtractWatchdog = () => { clearTimeout(extractTimeout); };
+
+    extractorWorker.onmessage = ({ data }) => {
+      clearExtractWatchdog();
+      if (data.type === 'diag') {
+        startExtractWatchdog();
+        diag(data.message);
+        return;
+      }
+      startExtractWatchdog();
+      diag('extractorWorker.onmessage: type=' + data.type);
+      if (data.type === 'progress') {
+        diag('extractorWorker: progress ' + data.percent + '% phase=' + data.phase);
+        const phaseLabels = {
+          reading: 'Reading file…',
+          decompressing: 'Decompressing…',
+          decompressed: 'Decompressed',
+          parsing: 'Extracting files…',
+          mapping: 'Mapping roles…',
+          packaging: 'Packaging…',
+          done: 'Done',
+        };
+        setProgress(data.percent, phaseLabels[data.phase] || data.phase + '…');
+      } else if (data.type === 'done') {
+        diag('extractorWorker: extraction done, files=' + data.names.join(','));
+        firmwareFiles = data.files;
+        const names = data.names || Object.keys(data.files);
+        const sizes = names.map(n => `${n}(${(firmwareFiles[n].size / 1024 / 1024).toFixed(1)}MB)`).join(', ');
+        setFirmwareInfo(`${names.length} files: ${sizes}`);
+        setProgress(-1);
+        setError(null);
+        updateStartButton();
 
       // Show which required roles are missing
       const validation = validateFirmware(firmwareFiles);
@@ -215,6 +293,7 @@ function setupFirmwareExtractor() {
         setFirmwareInfo(validation.error);
       }
     } else if (data.type === 'error') {
+      diag('extractorWorker: extraction error → ' + data.message);
       setFirmwareInfo('Extraction failed');
       setError(data.message);
       setProgress(-1);
@@ -521,6 +600,7 @@ function setupControls() {
 
   $('firmware-file').addEventListener('change', async event => {
     const file = event.target.files[0];
+    diag('file-picker: file selected, name=' + (file?.name || 'none') + ' size=' + (file?.size || 0));
     if (!file) return;
 
     setFirmwareInfo('Extracting…');
@@ -528,12 +608,25 @@ function setupControls() {
     setError(null);
 
     // Read ArrayBuffer and transfer (zero-copy) — avoids File structured-clone issues
+    diag('file-picker: reading ArrayBuffer from file');
     const arrayBuffer = await file.arrayBuffer();
+    diag('file-picker: ArrayBuffer ready, size=' + arrayBuffer.byteLength + ' bytes');
     const fileName = file.name;
+
+    diag('file-picker: extractorWorker exists=' + !!extractorWorker);
+    if (!extractorWorker) {
+      diag('file-picker: ERROR — extractor worker not initialized');
+      setError('Extractor worker not ready. Reload the page.');
+      setProgress(-1);
+      return;
+    }
+
+    diag('file-picker: transferring ArrayBuffer to extractor worker');
     extractorWorker.postMessage(
       { type: 'extract', data: arrayBuffer, fileName },
       [arrayBuffer]
     );
+    diag('file-picker: postMessage sent, waiting for response');
   });
 
   $('stop-btn').addEventListener('click', () => {
@@ -597,16 +690,23 @@ function setupControls() {
 
 // ===== Init =====
 async function init() {
+  diag('init: page initialization starting');
+  diag('init: crossOriginIsolated=' + self.crossOriginIsolated + ' isSecureContext=' + self.isSecureContext);
+
   // Check browser capabilities
   const browserOk = await checkBrowser();
+  diag('init: browser check result=' + browserOk);
 
   if (browserOk) {
+    diag('init: browser OK, setting up extractor and controls');
     setupFirmwareExtractor();
     setupControls();
     setupPointerInput();
 
     // Check runtime
+    diag('init: checking runtime availability');
     const runtimeOk = await checkRuntime();
+    diag('init: runtime check result=' + runtimeOk + ' engineType=' + engineType);
     if (runtimeOk) {
       $('firmware-section').hidden = false;
       $('browser-status').innerHTML = '<i class="dot"></i> Ready to boot';
@@ -625,7 +725,10 @@ async function init() {
 
       // Auto-load firmware if URL is configured
       if (firmwareUrl) {
+        diag('init: auto-loading firmware from ' + firmwareUrl);
         loadFirmwareFromUrl();
+      } else {
+        diag('init: no firmwareUrl configured, skipping auto-load');
       }
     }
 
@@ -654,5 +757,14 @@ async function init() {
     $('swap-enable').addEventListener('change', saveConfig);
   }
 }
+
+// ===== Global error handler =====
+window.addEventListener('error', (event) => {
+  diag('GLOBAL ERROR: ' + (event.message || 'unknown') + ' at ' + (event.filename || '?') + ':' + (event.lineno || '?'));
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+  diag('UNHANDLED REJECTION: ' + (event.reason?.message || event.reason || 'unknown'));
+});
 
 init();
