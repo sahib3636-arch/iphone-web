@@ -256,6 +256,41 @@ h1 .tag {
   cursor: pointer;
 }
 
+/* Diagnostics panel */
+.diag-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-hover);
+  overflow: hidden;
+}
+
+.diag-panel summary {
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.diag-panel summary::-webkit-details-marker { display: none; }
+.diag-panel summary::before { content: '▸ '; color: var(--amber); }
+.diag-panel[open] summary::before { content: '▾ '; }
+
+.diag-output {
+  padding: 8px 12px;
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 150px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Buttons */
 .primary-btn {
   width: 100%;
