@@ -135,8 +135,17 @@ async function loadFirmwareFromUrl() {
     const fileName = fileUrl.split('/').pop() || 'firmware.tar.gz';
 
     diag('loadFirmwareFromUrl: reading ArrayBuffer (' + fileName + ')');
-    const arrayBuffer = await fileResp.arrayBuffer();
-    diag('loadFirmwareFromUrl: ArrayBuffer ready, size=' + arrayBuffer.byteLength + ' bytes');
+    let arrayBuffer;
+    try {
+      arrayBuffer = await fileResp.arrayBuffer();
+      diag('loadFirmwareFromUrl: arrayBuffer() succeeded, size=' + arrayBuffer.byteLength + ' bytes');
+    } catch (e1) {
+      diag('loadFirmwareFromUrl: arrayBuffer() failed → ' + e1.message + ', trying blob() fallback');
+      // Fallback: read as blob first, then convert — avoids NotReadableError on some browsers
+      const blob = await fileResp.blob();
+      arrayBuffer = await blob.arrayBuffer();
+      diag('loadFirmwareFromUrl: blob() fallback succeeded, size=' + arrayBuffer.byteLength + ' bytes');
+    }
 
     diag('loadFirmwareFromUrl: extractorWorker exists=' + !!extractorWorker);
     if (!extractorWorker) {
@@ -607,26 +616,46 @@ function setupControls() {
     setProgress(0, 'Starting');
     setError(null);
 
-    // Read ArrayBuffer and transfer (zero-copy) — avoids File structured-clone issues
-    diag('file-picker: reading ArrayBuffer from file');
-    const arrayBuffer = await file.arrayBuffer();
-    diag('file-picker: ArrayBuffer ready, size=' + arrayBuffer.byteLength + ' bytes');
-    const fileName = file.name;
+    try {
+      // Read ArrayBuffer and transfer (zero-copy) — avoids File structured-clone issues
+      diag('file-picker: reading ArrayBuffer from file');
+      let arrayBuffer;
+      try {
+        arrayBuffer = await file.arrayBuffer();
+        diag('file-picker: arrayBuffer() succeeded, size=' + arrayBuffer.byteLength + ' bytes');
+      } catch (e1) {
+        diag('file-picker: arrayBuffer() failed → ' + e1.message + ', trying FileReader fallback');
+        // Fallback: FileReader.readAsArrayBuffer — more reliable on some browsers (Chrome on Android)
+        arrayBuffer = await new Promise((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(fr.result);
+          fr.onerror = () => reject(new Error('FileReader error: ' + (fr.error?.message || 'unknown')));
+          fr.readAsArrayBuffer(file);
+        });
+        diag('file-picker: FileReader fallback succeeded, size=' + arrayBuffer.byteLength + ' bytes');
+      }
+      const fileName = file.name;
 
-    diag('file-picker: extractorWorker exists=' + !!extractorWorker);
-    if (!extractorWorker) {
-      diag('file-picker: ERROR — extractor worker not initialized');
-      setError('Extractor worker not ready. Reload the page.');
+      diag('file-picker: extractorWorker exists=' + !!extractorWorker);
+      if (!extractorWorker) {
+        diag('file-picker: ERROR — extractor worker not initialized');
+        setError('Extractor worker not ready. Reload the page.');
+        setProgress(-1);
+        return;
+      }
+
+      diag('file-picker: transferring ArrayBuffer to extractor worker');
+      extractorWorker.postMessage(
+        { type: 'extract', data: arrayBuffer, fileName },
+        [arrayBuffer]
+      );
+      diag('file-picker: postMessage sent, waiting for response');
+    } catch (e) {
+      diag('file-picker: ERROR → ' + e.message);
+      setFirmwareInfo('Failed to read file');
+      setError('Could not read file: ' + e.message);
       setProgress(-1);
-      return;
     }
-
-    diag('file-picker: transferring ArrayBuffer to extractor worker');
-    extractorWorker.postMessage(
-      { type: 'extract', data: arrayBuffer, fileName },
-      [arrayBuffer]
-    );
-    diag('file-picker: postMessage sent, waiting for response');
   });
 
   $('stop-btn').addEventListener('click', () => {
@@ -693,6 +722,7 @@ async function init() {
   diag('init: page initialization starting');
   diag('init: crossOriginIsolated=' + self.crossOriginIsolated + ' isSecureContext=' + self.isSecureContext);
 
+  try {
   // Check browser capabilities
   const browserOk = await checkBrowser();
   diag('init: browser check result=' + browserOk);
@@ -755,6 +785,11 @@ async function init() {
     $('device-select').addEventListener('change', saveConfig);
     $('memory-select').addEventListener('change', saveConfig);
     $('swap-enable').addEventListener('change', saveConfig);
+  }
+  } catch (e) {
+    diag('init: UNHANDLED ERROR → ' + e.message);
+    diag('init: stack: ' + (e.stack || 'none').split('\n').slice(0, 3).join(' | '));
+    setError('Initialization failed: ' + e.message);
   }
 }
 
