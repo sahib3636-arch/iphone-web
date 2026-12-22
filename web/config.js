@@ -94,9 +94,8 @@ export function pointerPosition(rect, canvasWidth, canvasHeight, clientX, client
   };
 }
 
-// Firmware auto-load URL (set to null to disable auto-download)
-// Use an explicit filename since GitHub Pages does not support directory listing.
-export const firmwareUrl = 'firmware/iphone-iPhone12,1-26.0.1.tar.gz';
+// Firmware auto-load URL (null = disabled, user imports via file picker only)
+export const firmwareUrl = null;
 
 // Validate that all required firmware files are present
 export function validateFirmware(files) {
