@@ -1,69 +1,59 @@
 // Firmware extractor worker — decompresses .tar.zst / .tar.gz and extracts firmware files
+// Optimized for speed: TextDecoder for tar headers, streaming gzip, subarray views to avoid copies.
 importScripts('./fzstd.js');
 
 const fzstd = self.fzstd;
+const decoder = new TextDecoder('utf-8', { fatal: false });
 
 self.onmessage = async ({ data }) => {
   try {
     if (data.type === 'extract') {
       const file = data.file;
-      const arrayBuffer = await file.arrayBuffer();
-      const compressed = new Uint8Array(arrayBuffer);
+      const fileName = file.name;
 
       // Detect compression type by file name
-      const isGzip = file.name.endsWith('.gz') || file.name.endsWith('.tgz');
-      const isZstd = file.name.endsWith('.zst') || file.name.endsWith('.zstd');
+      const isGzip = fileName.endsWith('.gz') || fileName.endsWith('.tgz');
+      const isZstd = fileName.endsWith('.zst') || fileName.endsWith('.zstd');
 
-      self.postMessage({ type: 'progress', phase: 'decompressing', percent: 10 });
+      // Read compressed data
+      self.postMessage({ type: 'progress', phase: 'reading', percent: 5 });
+      const compressed = new Uint8Array(await file.arrayBuffer());
+      const compressedSize = compressed.length;
 
       let decompressed;
+
       if (isGzip) {
-        // Use DecompressionStream API for gzip
-        const ds = new DecompressionStream('gzip');
-        const writer = ds.writable.getWriter();
-        writer.write(compressed);
-        writer.close();
-        const reader = ds.readable.getReader();
-        const chunks = [];
-        let total = 0;
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          chunks.push(value);
-          total += value.length;
-        }
-        // Merge chunks
-        decompressed = new Uint8Array(total);
-        let offset = 0;
-        for (const chunk of chunks) {
-          decompressed.set(chunk, offset);
-          offset += chunk.length;
-        }
+        decompressed = await decompressGzip(compressed, compressedSize);
       } else if (isZstd) {
-        // Use fzstd for zstd
+        self.postMessage({ type: 'progress', phase: 'decompressing', percent: 15 });
+        // fzstd is synchronous — can't report mid-progress, but it's fast
         decompressed = fzstd.decompress(compressed);
+        self.postMessage({ type: 'progress', phase: 'decompressed', percent: 50 });
       } else {
         // Assume uncompressed tar
         decompressed = compressed;
+        self.postMessage({ type: 'progress', phase: 'reading', percent: 50 });
       }
 
-      self.postMessage({ type: 'progress', phase: 'decompressing', percent: 40 });
-
-      // Parse tar archive
-      const files = extractTar(decompressed);
-
-      self.postMessage({ type: 'progress', phase: 'parsing', percent: 80 });
+      // Parse tar archive with progress
+      self.postMessage({ type: 'progress', phase: 'parsing', percent: 55 });
+      const files = extractTar(decompressed, (percent) => {
+        self.postMessage({ type: 'progress', phase: 'parsing', percent: 55 + Math.floor(percent * 0.2) });
+      });
 
       // Map files to expected roles
+      self.postMessage({ type: 'progress', phase: 'mapping', percent: 78 });
       const mapped = mapFilesToRoles(files);
 
-      self.postMessage({ type: 'progress', phase: 'done', percent: 100 });
-
       // Convert to File objects for the emulator worker
+      self.postMessage({ type: 'progress', phase: 'packaging', percent: 85 });
       const resultFiles = {};
       for (const [role, content] of Object.entries(mapped)) {
+        // Use subarray view directly — File accepts ArrayBufferView, no need to copy
         resultFiles[role] = new File([content], role, { type: 'application/octet-stream' });
       }
+
+      self.postMessage({ type: 'progress', phase: 'done', percent: 100 });
 
       self.postMessage({
         type: 'done',
@@ -76,37 +66,76 @@ self.onmessage = async ({ data }) => {
   }
 };
 
-// Minimal tar archive parser (USTAR format)
-function extractTar(data) {
+// ===== Gzip decompression with streaming + progress =====
+async function decompressGzip(compressed, compressedSize) {
+  self.postMessage({ type: 'progress', phase: 'decompressing', percent: 10 });
+
+  const ds = new DecompressionStream('gzip');
+  const writer = ds.writable.getWriter();
+
+  // Write all compressed data in one go — DecompressionStream handles internally
+  await writer.write(compressed);
+  writer.close();
+
+  const reader = ds.readable.getReader();
+  const chunks = [];
+  let total = 0;
+  let lastReport = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.length;
+
+    // Report progress based on compressed bytes consumed vs total
+    // We approximate: as we accumulate more decompressed data, we've consumed more input
+    const progress = Math.min(45, 10 + Math.floor((total / (compressedSize * 4)) * 35));
+    if (progress - lastReport >= 5) {
+      lastReport = progress;
+      self.postMessage({ type: 'progress', phase: 'decompressing', percent: progress });
+    }
+  }
+
+  // Merge chunks into single buffer
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.length;
+  }
+
+  self.postMessage({ type: 'progress', phase: 'decompressed', percent: 50 });
+  return merged;
+}
+
+// ===== Optimized tar archive parser (USTAR format) =====
+function extractTar(data, onProgress) {
   const files = {};
+  const totalLen = data.length;
   let offset = 0;
 
-  while (offset + 512 <= data.length) {
-    // Check for end-of-archive (two consecutive zero blocks)
+  while (offset + 512 <= totalLen) {
+    // Check for end-of-archive: two consecutive zero blocks
+    // Fast check: first 4 bytes of header being zero is a strong signal
     const header = data.subarray(offset, offset + 512);
-    let isZero = true;
-    for (let i = 0; i < 512; i++) {
-      if (header[i] !== 0) { isZero = false; break; }
+    if (header[0] === 0 && header[1] === 0 && header[2] === 0 && header[3] === 0) {
+      break;
     }
-    if (isZero) break;
 
-    // Read filename (100 bytes at offset 0)
+    // Read filename (100 bytes at offset 0) using TextDecoder
     const nameEnd = header.indexOf(0);
-    const name = headerToStr(header.subarray(0, nameEnd));
+    const name = decoder.decode(header.subarray(0, nameEnd > 0 ? nameEnd : 100));
 
     // Read file size (12 bytes at offset 124, octal)
-    const sizeStr = headerToStr(header.subarray(124, 136)).trim();
+    const sizeStr = decoder.decode(header.subarray(124, 136)).trim();
     const size = parseInt(sizeStr, 8) || 0;
 
     // Read file type (1 byte at offset 156)
     const typeFlag = String.fromCharCode(header[156]);
 
-    // Read link name (100 bytes at offset 157)
-    const linkNameEnd = header.indexOf(0, 157);
-    const linkName = headerToStr(header.subarray(157, linkNameEnd > 0 ? linkNameEnd : 257));
-
     // Read magic (6 bytes at offset 257)
-    const magic = headerToStr(header.subarray(257, 263));
+    const magic = decoder.decode(header.subarray(257, 263));
 
     // Check if this is a valid tar header
     if (!name || (!magic.includes('ustar') && size === 0 && typeFlag === '\0')) {
@@ -118,38 +147,36 @@ function extractTar(data) {
     const dataEnd = dataStart + size;
 
     if (typeFlag === '5' || typeFlag === '\0') {
-      // Directory — recurse into it (simplified: we look for known filenames)
-      // For now, just skip directories
-    } else if (typeFlag === '0' || typeFlag === '\0' || typeFlag === '') {
+      // Directory — skip
+    } else if (typeFlag === '0' || typeFlag === '' || typeFlag === '\0') {
       // Regular file
-      if (size > 0 && dataEnd <= data.length) {
-        const content = data.slice(dataStart, dataEnd);
-        // Use full path as key, but also check basename
+      if (size > 0 && dataEnd <= totalLen) {
+        // Use subarray view — no copy. File accepts ArrayBufferView.
+        const content = data.subarray(dataStart, dataEnd);
         const basename = name.includes('/') ? name.split('/').pop() : name;
-        files[basename] = content;
-        // Also store under full path
-        if (!files[name]) files[name] = content;
+        if (!files[basename]) {
+          files[basename] = content;
+        }
+        if (!files[name]) {
+          files[name] = content;
+        }
       }
     }
 
     // Tar blocks are 512-byte aligned
     const paddedSize = Math.ceil(size / 512) * 512;
     offset = dataStart + paddedSize;
+
+    // Report progress through the archive
+    if (onProgress && offset % (1024 * 1024) < 512) {
+      onProgress(Math.floor((offset / totalLen) * 100));
+    }
   }
 
   return files;
 }
 
-function headerToStr(bytes) {
-  let str = '';
-  for (let i = 0; i < bytes.length; i++) {
-    if (bytes[i] === 0) break;
-    str += String.fromCharCode(bytes[i]);
-  }
-  return str;
-}
-
-// Map extracted tar filenames to firmware roles
+// ===== Map extracted tar filenames to firmware roles =====
 function mapFilesToRoles(files) {
   const roleMap = {};
   const allFiles = Object.keys(files);
@@ -188,7 +215,7 @@ function mapFilesToRoles(files) {
   if (!roleMap.disk) {
     for (const fileName of allFiles) {
       if (!used.has(fileName) && files[fileName].length > 100 * 1024 * 1024) {
-        roleMap.disk = files[fileName];
+        roleMap['disk'] = files[fileName];
         used.add(fileName);
         break;
       }
