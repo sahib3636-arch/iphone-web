@@ -47,7 +47,7 @@ function setProgress(percent, text) {
   if (percent >= 0) {
     bar.hidden = false;
     $('progress-fill').style.width = percent + '%';
-    if (text) $('progress-text').textContent = text;
+    $('progress-text').textContent = text + ' ' + percent + '%';
   } else {
     bar.hidden = true;
   }
@@ -177,7 +177,16 @@ function setupFirmwareExtractor() {
 
   extractorWorker.onmessage = ({ data }) => {
     if (data.type === 'progress') {
-      setProgress(data.percent, data.phase + '…');
+      const phaseLabels = {
+        reading: 'Reading file…',
+        decompressing: 'Decompressing…',
+        decompressed: 'Decompressed',
+        parsing: 'Extracting files…',
+        mapping: 'Mapping roles…',
+        packaging: 'Packaging…',
+        done: 'Done',
+      };
+      setProgress(data.percent, phaseLabels[data.phase] || data.phase + '…');
     } else if (data.type === 'done') {
       firmwareFiles = data.files;
       const names = data.names || Object.keys(data.files);

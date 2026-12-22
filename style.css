@@ -191,9 +191,9 @@ h1 .tag {
 }
 
 .progress-bar {
-  height: 6px;
+  height: 8px;
   background: var(--card-hover);
-  border-radius: 3px;
+  border-radius: 4px;
   position: relative;
   overflow: hidden;
 }
@@ -201,8 +201,8 @@ h1 .tag {
 .progress-fill {
   height: 100%;
   width: 0%;
-  background: var(--accent);
-  border-radius: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--green));
+  border-radius: 4px;
   transition: width 0.3s ease;
 }
 
@@ -212,7 +212,9 @@ h1 .tag {
   top: 50%;
   transform: translateY(-50%);
   font-size: 11px;
-  color: var(--text-dim);
+  color: var(--text);
+  font-weight: 600;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.8);
 }
 
 /* Config rows */
