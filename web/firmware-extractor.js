@@ -8,17 +8,17 @@ const decoder = new TextDecoder('utf-8', { fatal: false });
 self.onmessage = async ({ data }) => {
   try {
     if (data.type === 'extract') {
-      const file = data.file;
-      const fileName = file.name;
+      // Data arrives as a transferred ArrayBuffer (zero-copy) — no File cloning
+      const compressed = new Uint8Array(data.data);
+      const fileName = data.fileName || 'firmware.tar.gz';
+      const compressedSize = compressed.length;
 
       // Detect compression type by file name
       const isGzip = fileName.endsWith('.gz') || fileName.endsWith('.tgz');
       const isZstd = fileName.endsWith('.zst') || fileName.endsWith('.zstd');
 
-      // Read compressed data
+      // Report reading progress (data already arrived via transfer)
       self.postMessage({ type: 'progress', phase: 'reading', percent: 5 });
-      const compressed = new Uint8Array(await file.arrayBuffer());
-      const compressedSize = compressed.length;
 
       let decompressed;
 
@@ -45,12 +45,17 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: 'progress', phase: 'mapping', percent: 78 });
       const mapped = mapFilesToRoles(files);
 
-      // Convert to File objects for the emulator worker
+      // Copy each file into its own ArrayBuffer for zero-copy transfer
+      // (File objects structured-cloned across workers cause NotReadableError on large files)
       self.postMessage({ type: 'progress', phase: 'packaging', percent: 85 });
       const resultFiles = {};
+      const transferList = [];
       for (const [role, content] of Object.entries(mapped)) {
-        // Use subarray view directly — File accepts ArrayBufferView, no need to copy
-        resultFiles[role] = new File([content], role, { type: 'application/octet-stream' });
+        // Copy into a fresh ArrayBuffer so it can be independently transferred
+        const copy = new Uint8Array(content.length);
+        copy.set(content);
+        resultFiles[role] = { data: copy.buffer, name: role, size: copy.length };
+        transferList.push(copy.buffer);
       }
 
       self.postMessage({ type: 'progress', phase: 'done', percent: 100 });
@@ -59,7 +64,7 @@ self.onmessage = async ({ data }) => {
         type: 'done',
         files: resultFiles,
         names: Object.keys(resultFiles),
-      });
+      }, transferList);
     }
   } catch (error) {
     self.postMessage({ type: 'error', message: error.message || String(error) });
