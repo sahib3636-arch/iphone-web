@@ -602,14 +602,11 @@ function setupControls() {
     $('firmware-file').click();
   });
 
-  $('autoload-btn').addEventListener('click', () => loadFirmwareFromUrl());
-
-  // Expose for auto-load on init
-  window.__loadFirmware = loadFirmwareFromUrl;
+  // Auto-load removed — user imports firmware via file picker only
 
   $('firmware-file').addEventListener('change', async event => {
     const file = event.target.files[0];
-    diag('file-picker: file selected, name=' + (file?.name || 'none') + ' size=' + (file?.size || 0));
+    diag('file-picker: file selected, name=' + (file?.name || 'none') + ' size=' + (file?.size || 0) + ' type=' + (file?.type || 'none'));
     if (!file) return;
 
     setFirmwareInfo('Extracting…');
@@ -617,23 +614,32 @@ function setupControls() {
     setError(null);
 
     try {
-      // Read ArrayBuffer and transfer (zero-copy) — avoids File structured-clone issues
-      diag('file-picker: reading ArrayBuffer from file');
-      let arrayBuffer;
-      try {
-        arrayBuffer = await file.arrayBuffer();
-        diag('file-picker: arrayBuffer() succeeded, size=' + arrayBuffer.byteLength + ' bytes');
-      } catch (e1) {
-        diag('file-picker: arrayBuffer() failed → ' + e1.message + ', trying FileReader fallback');
-        // Fallback: FileReader.readAsArrayBuffer — more reliable on some browsers (Chrome on Android)
-        arrayBuffer = await new Promise((resolve, reject) => {
-          const fr = new FileReader();
-          fr.onload = () => resolve(fr.result);
-          fr.onerror = () => reject(new Error('FileReader error: ' + (fr.error?.message || 'unknown')));
+      // Read file using FileReader (primary) — more reliable on Chrome/Android
+      // where file.arrayBuffer() throws NotReadableError on large files
+      diag('file-picker: reading file via FileReader.readAsArrayBuffer');
+      const arrayBuffer = await new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => {
+          diag('file-picker: FileReader onload fired, result type=' + typeof fr.result);
+          resolve(fr.result);
+        };
+        fr.onerror = () => {
+          diag('file-picker: FileReader onerror: ' + (fr.error?.name || '?') + ' ' + (fr.error?.message || 'unknown'));
+          reject(new Error('FileReader: ' + (fr.error?.name || 'error') + ' ' + (fr.error?.message || 'unknown')));
+        };
+        fr.onabort = () => {
+          diag('file-picker: FileReader onabort');
+          reject(new Error('FileReader aborted'));
+        };
+        try {
           fr.readAsArrayBuffer(file);
-        });
-        diag('file-picker: FileReader fallback succeeded, size=' + arrayBuffer.byteLength + ' bytes');
-      }
+          diag('file-picker: FileReader.readAsArrayBuffer() called');
+        } catch (e) {
+          diag('file-picker: FileReader.readAsArrayBuffer() threw → ' + e.message);
+          reject(e);
+        }
+      });
+      diag('file-picker: FileReader succeeded, size=' + arrayBuffer.byteLength + ' bytes');
       const fileName = file.name;
 
       diag('file-picker: extractorWorker exists=' + !!extractorWorker);
@@ -652,6 +658,7 @@ function setupControls() {
       diag('file-picker: postMessage sent, waiting for response');
     } catch (e) {
       diag('file-picker: ERROR → ' + e.message);
+      diag('file-picker: error name=' + e.name + ' stack=' + (e.stack || 'none').split('\n').slice(0, 3).join(' | '));
       setFirmwareInfo('Failed to read file');
       setError('Could not read file: ' + e.message);
       setProgress(-1);
@@ -753,13 +760,8 @@ async function init() {
         badge.className = 'engine-badge tci';
       }
 
-      // Auto-load firmware if URL is configured
-      if (firmwareUrl) {
-        diag('init: auto-loading firmware from ' + firmwareUrl);
-        loadFirmwareFromUrl();
-      } else {
-        diag('init: no firmwareUrl configured, skipping auto-load');
-      }
+      // Auto-load disabled — user imports firmware via file picker only
+      diag('init: auto-load disabled, user must import firmware manually');
     }
 
     // Load saved config
