@@ -104,10 +104,17 @@ async function loadFirmwareFromUrl() {
 
     const fileResp = await fetch(fileUrl);
     if (!fileResp.ok) throw new Error('HTTP ' + fileResp.status);
-    const blob = await fileResp.blob();
     const fileName = fileUrl.split('/').pop() || 'firmware.tar.gz';
-    const file = new File([blob], fileName, { type: 'application/octet-stream' });
-    extractorWorker.postMessage({ type: 'extract', file });
+
+    // Read ArrayBuffer directly — avoids File/Blob structured-clone issues
+    // (NotReadableError on large files posted to workers)
+    const arrayBuffer = await fileResp.arrayBuffer();
+
+    // Transfer the ArrayBuffer (zero-copy) to the extractor worker
+    extractorWorker.postMessage(
+      { type: 'extract', data: arrayBuffer, fileName },
+      [arrayBuffer]
+    );
   } catch (e) {
     setFirmwareInfo('Auto-load failed');
     setError(e.message);
@@ -196,7 +203,8 @@ function setupFirmwareExtractor() {
     } else if (data.type === 'done') {
       firmwareFiles = data.files;
       const names = data.names || Object.keys(data.files);
-      setFirmwareInfo(`${names.length} files: ${names.join(', ')}`);
+      const sizes = names.map(n => `${n}(${(firmwareFiles[n].size / 1024 / 1024).toFixed(1)}MB)`).join(', ');
+      setFirmwareInfo(`${names.length} files: ${sizes}`);
       setProgress(-1);
       setError(null);
       updateStartButton();
@@ -330,12 +338,15 @@ async function startBoot() {
 
   log('[runtime] Posting start message to worker…\n');
 
+  // Transfer all firmware ArrayBuffers (zero-copy) — avoids File structured-clone NotReadableError
+  const transferList = Object.values(firmwareFiles).map(f => f.data);
+
   worker.postMessage({
     type: 'start',
     mode: 'ios',
     config,
     files: firmwareFiles,
-  });
+  }, transferList);
 }
 
 function handleWorkerMessage(data) {
@@ -516,7 +527,13 @@ function setupControls() {
     setProgress(0, 'Starting');
     setError(null);
 
-    extractorWorker.postMessage({ type: 'extract', file });
+    // Read ArrayBuffer and transfer (zero-copy) — avoids File structured-clone issues
+    const arrayBuffer = await file.arrayBuffer();
+    const fileName = file.name;
+    extractorWorker.postMessage(
+      { type: 'extract', data: arrayBuffer, fileName },
+      [arrayBuffer]
+    );
   });
 
   $('stop-btn').addEventListener('click', () => {

@@ -36,12 +36,14 @@ self.onmessage = async ({ data }) => {
       const args = probe ? probeArgs(data.config.swap) : buildBootArgs(data.config, data.files);
       send('arguments', { args });
 
-      // Prepare input files
+      // Prepare input files from raw ArrayBuffers (zero-copy transferred)
       let inputFiles = [];
       if (!probe && data.files) {
-        inputFiles = Object.entries(data.files).map(([name, file]) =>
-          new File([file], name, { type: 'application/octet-stream' })
-        );
+        inputFiles = Object.entries(data.files).map(([name, f]) => {
+          // f is { data: ArrayBuffer, name: string, size: number }
+          const u8 = new Uint8Array(f.data);
+          return new File([u8], name, { type: 'application/octet-stream' });
+        });
       }
 
       runtime = await createInferno({
